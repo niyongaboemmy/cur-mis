@@ -24,6 +24,7 @@ import {
   Loader2,
   X,
   HelpCircle,
+  ClipboardCheck,
 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { PERMISSIONS } from "@/constants";
@@ -96,6 +97,15 @@ const HIDDEN_QUICK_SHORTCUTS = new Set<string>([
   "HR",
   "Finance",
 ]);
+
+/**
+ * Roles allowed to open the Assessment Report shortcut (superadmin always).
+ * Normalized form: lowercase letters only. "Chef Registar" (the DB name) and
+ * "Chef Registrar" both normalize to the entries below.
+ */
+const ASSESSMENT_REPORT_ROLES = ["admin", "registrar", "chefregistar", "chefregistrar"];
+const ASSESSMENT_REPORT_URL =
+  "https://cur.ac.rw/umis/documents/Assessment_Report/index.php";
 
 const QUICK_ACTIONS: QA[] = [
   // Universal — every signed-in user (except student/applicant who land on
@@ -330,11 +340,21 @@ export default function WelcomePage() {
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
   const [showRegistrarModal, setShowRegistrarModal] = useState(false);
   const [showFinancePortalModal, setShowFinancePortalModal] = useState(false);
+  const [showAssessmentModal, setShowAssessmentModal] = useState(false);
 
   const role = user?.role ?? "";
   const userPerms = user?.permissions ?? [];
   const isApplicant = role === "applicant" || user?.is_applicant;
   const isSuper = isSuperadmin(user);
+  // Assessment Report card: superadmin, admin and the Chef Registrar only.
+  // Matches either the role slug or the role's display name (roles.name, e.g.
+  // "Chef Registar"), with spaces/punctuation stripped and case ignored.
+  const roleKeys = [role, user?.role_name ?? ""].map((v) =>
+    v.toLowerCase().replace(/[^a-z]/g, ""),
+  );
+  const canViewAssessment =
+    isSuper ||
+    ASSESSMENT_REPORT_ROLES.some((r) => roleKeys.includes(r));
 
   const firstName = useMemo(
     () => user?.full_name?.split(" ")[0] ?? "there",
@@ -599,6 +619,31 @@ export default function WelcomePage() {
                     </motion.div>
                   );
                 })}
+
+                {canViewAssessment && (
+                  <motion.button
+                    key="assessment-report"
+                    custom={5 + actions.length}
+                    variants={fadeUp}
+                    initial="hidden"
+                    animate="visible"
+                    onClick={() => setShowAssessmentModal(true)}
+                    className="group card p-4 flex items-center gap-3.5 hover:border-brand/40 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 text-left"
+                  >
+                    <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-accent-mint text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 transition-all group-hover:scale-110">
+                      <ClipboardCheck className="w-[18px] h-[18px]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] font-semibold text-ink-900 dark:text-white leading-tight">
+                        Assessment Report
+                      </p>
+                      <p className="text-[11.5px] text-ink-500 truncate mt-0.5">
+                        Assessment results and reports
+                      </p>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-ink-300 shrink-0 group-hover:text-brand group-hover:translate-x-0.5 transition-all" />
+                  </motion.button>
+                )}
               </div>
             </motion.div>
           )}
@@ -690,6 +735,71 @@ export default function WelcomePage() {
                 src="https://cur.ac.rw/umis/documents/registrar_report/index.php"
                 title="Academic Reports"
                 className="block w-full h-full border-0 bg-white"
+              />
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Assessment Report Modal */}
+      {showAssessmentModal && canViewAssessment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-ink-950/60 backdrop-blur-sm"
+          onClick={() => setShowAssessmentModal(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex flex-col w-full max-w-[1200px] h-[92vh] overflow-hidden rounded-2xl bg-white dark:bg-ink-950 shadow-2xl ring-1 ring-white/10"
+          >
+            {/* gradient header */}
+            <div className="relative flex items-center justify-between gap-4 px-6 py-4 bg-gradient-to-r from-primary-800 via-primary-700 to-primary-900 text-white">
+              <div className="pointer-events-none absolute -top-10 -right-10 w-40 h-40 rounded-full bg-gold-400/20 blur-2xl" />
+              <div className="relative flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+                  <ClipboardCheck className="w-5 h-5 text-gold-300" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[17px] font-semibold leading-tight truncate">
+                    Assessment Report
+                  </h2>
+                  <p className="text-[11.5px] text-white/60 truncate">
+                    cur.ac.rw · Assessment_Report
+                  </p>
+                </div>
+              </div>
+              <div className="relative flex items-center gap-2 shrink-0">
+                <a
+                  href={ASSESSMENT_REPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 text-[12px] font-medium transition-colors"
+                >
+                  Open in new tab
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  onClick={() => setShowAssessmentModal(false)}
+                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 transition-colors"
+                  aria-label="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* iframe body with loading state */}
+            <div className="relative flex-1 bg-[rgb(var(--bg-app))]">
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <Loader2 className="w-6 h-6 animate-spin text-brand" />
+              </div>
+              <iframe
+                src={ASSESSMENT_REPORT_URL}
+                title="Assessment Report"
+                className="relative block w-full h-full border-0 bg-white"
               />
             </div>
           </motion.div>
