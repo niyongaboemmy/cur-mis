@@ -753,7 +753,7 @@ export default function WelcomePage() {
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.25, ease: "easeOut" }}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex flex-col w-full max-w-[1200px] h-[92vh] overflow-hidden rounded-2xl bg-white dark:bg-ink-950 shadow-2xl ring-1 ring-white/10"
+            className="relative flex flex-col w-[90vw] h-[90vh] overflow-hidden rounded-2xl bg-white dark:bg-ink-950 shadow-2xl ring-1 ring-white/10"
           >
             {/* gradient header */}
             <div className="relative flex items-center justify-between gap-4 px-6 py-4 bg-gradient-to-r from-primary-800 via-primary-700 to-primary-900 text-white">
@@ -763,7 +763,7 @@ export default function WelcomePage() {
                   <ClipboardCheck className="w-5 h-5 text-gold-300" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-[17px] font-semibold leading-tight truncate">
+                  <h2 className="text-[17px] font-semibold leading-tight truncate text-white">
                     Assessment Report
                   </h2>
                   <p className="text-[11.5px] text-white/60 truncate">
@@ -772,15 +772,6 @@ export default function WelcomePage() {
                 </div>
               </div>
               <div className="relative flex items-center gap-2 shrink-0">
-                <a
-                  href={ASSESSMENT_REPORT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 text-[12px] font-medium transition-colors"
-                >
-                  Open in new tab
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </a>
                 <button
                   onClick={() => setShowAssessmentModal(false)}
                   className="p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 transition-colors"
