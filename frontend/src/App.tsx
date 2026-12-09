@@ -60,6 +60,7 @@ import MyPayslipsPhpPage from "@/pages/hr/MyPayslipsPhpPage";
 import LeaveRequestsPhpPage from "@/pages/hr/LeaveRequestsPhpPage";
 import ContractManagementPage from "@/pages/hr/ContractManagementPage";
 import MonitoringPhpPage from "@/pages/hr/MonitoringPhpPage";
+import PromotePage from "@/pages/academic/PromotePage";
 import PerformanceMonitoringPage from "@/pages/hr/PerformanceMonitoringPage";
 import RecruitmentMonitoringPage from "@/pages/hr/RecruitmentMonitoringPage";
 import EmployeeRelationsMonitoringPage from "@/pages/hr/EmployeeRelationsMonitoringPage";
@@ -140,6 +141,7 @@ import RevaluationsPage from "@/pages/exam/RevaluationsPage";
 // Placeholders
 import ProgramsPage from "@/pages/placeholders/ProgramsPage";
 import LogsPage from "@/pages/placeholders/LogsPage";
+import UserActivityPage from "@/pages/admin/UserActivityPage";
 import ComingSoonPage from "@/pages/placeholders/ComingSoonPage";
 // Teacher (lecturer) self-service portal
 import TeacherDashboardPage from "@/pages/teacher/TeacherDashboardPage";
@@ -1058,6 +1060,7 @@ function App() {
                   path="/exams/deliberation"
                   element={<DeliberationPage />}
                 />
+                <Route path="/academic/promote" element={<PromotePage />} />
               </Route>
 
               <Route
@@ -1089,6 +1092,7 @@ function App() {
                 }
               >
                 <Route path="/logs" element={<LogsPage />} />
+                <Route path="/admin/user-activity" element={<UserActivityPage />} />
               </Route>
 
               {/* ── Attendance ── */}

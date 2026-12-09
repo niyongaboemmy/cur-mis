@@ -178,6 +178,10 @@ export default function StudentDetailsPage({
     queryFn: () =>
       selfMode ? studentService.me() : studentService.show(Number(id)),
     enabled: selfMode || !!id,
+    // Always re-fetch the record when the page opens, so changes made in
+    // management show up at once instead of after the 5-minute client cache.
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const navigate = useNavigate();
@@ -446,7 +450,7 @@ export default function StudentDetailsPage({
           studentId={student.id}
           regNumber={student.regnumber || student.index_number || null}
           studentName={`${student.fname} ${student.lname}`}
-          programme={String(student.programme_name || (student.application as any)?.program_name || "")}
+          programme={String(student.program_name || student.programme_name || (student.application as any)?.program_name || "")}
         />
       )}
     </div>
@@ -473,18 +477,25 @@ function OverviewTab({
     stats?.facets?.faculty?.find(
       (f: any) => String(f.value) === String(student.faculty),
     )?.label ??
+    student.faculty_name ??
     app?.faculty_name ??
     student.faculty;
   const deptName =
     stats?.facets?.department?.find(
       (f: any) => String(f.value) === String(student.department),
     )?.label ??
+    student.department_name ??
     app?.department_name ??
     student.department;
+  // Names come from the student's CURRENT record first (the one management
+  // edits). The application's faculty/programme/level are only the values the
+  // student was admitted with, so they must not override a later change.
   const levelName =
     stats?.facets?.current_level?.find(
       (f: any) => String(f.value) === String(student.current_level),
-    )?.label ?? student.current_level;
+    )?.label ??
+    student.level_name ??
+    student.current_level;
   // The programme is the catalogue option the student is assigned to. The
   // legacy `student.program` column actually stores the learning mode
   // (Day/Evening/Weekend), so we deliberately do NOT fall back to it here —
@@ -493,6 +504,7 @@ function OverviewTab({
     stats?.facets?.options?.find(
       (o: any) => String(o.value) === String(student.std_option),
     )?.label ??
+    student.program_name ??
     app?.program_name ??
     null;
 
@@ -4573,6 +4585,29 @@ function DocumentUploadSection() {
   );
 }
 
+const OLD_APPLICANTS_URL = "https://cur.ac.rw/umis/old_applicants/index.php";
+
+/**
+ * Staff-only panel shown when a student has no application on file. Opens
+ * the legacy applicants lookup with the registration number in the URL; that
+ * page searches "Find all" for it and opens the matching record.
+ */
+function OldRecordLookup({ regnumber }: { regnumber?: string | null }) {
+  const reg = (regnumber ?? "").trim();
+  if (!reg) return null;
+  const src = `${OLD_APPLICANTS_URL}?q=${encodeURIComponent(reg)}`;
+  return (
+    <div className="card mt-6 overflow-hidden">
+      <iframe
+        src={src}
+        title="Old records lookup"
+        className="block w-full border-0 bg-white"
+        style={{ height: "75vh" }}
+      />
+    </div>
+  );
+}
+
 function DocumentsTab({
   student,
   selfMode = false,
@@ -4630,7 +4665,13 @@ function DocumentsTab({
   const contact = docsQ.data?.data?.student_contact;
 
   if (!applicationId && !offer && !canUpload) {
+    // Staff with a registration number see the old-records lookup alone;
+    // the "No application on file" card is only shown otherwise.
+    if (!selfMode && (student.regnumber ?? "").trim()) {
+      return <OldRecordLookup regnumber={student.regnumber} />;
+    }
     return (
+      <>
       <div className="card p-12 flex flex-col items-center justify-center text-center">
         <div className="w-16 h-16 rounded-full bg-ink-100 dark:bg-ink-800 flex items-center justify-center text-ink-400 mb-4">
           <FileText className="w-8 h-8" />
@@ -4644,6 +4685,7 @@ function DocumentsTab({
             : "This student was not enrolled through the admissions portal, so there are no uploaded documents to display."}
         </p>
       </div>
+      </>
     );
   }
 

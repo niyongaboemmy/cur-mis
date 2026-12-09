@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Helpers\LecturerScope;
 use App\Helpers\LevelHelper;
+use App\Helpers\RegNumberSuggester;
 use App\Services\AuthService;
 use App\Services\SystemLogService;
 use Core\Database;
@@ -353,9 +354,11 @@ class TeacherController extends BaseController
             $this->error($response, 'A non-empty `regnumbers` array is required.', 422);
         }
 
-        // Validate every regnumber up-front so a bad one cannot leave a partial
-        // enrolment behind.
-        $clean = [];
+        // Enrol every registration number that matches a student and report the
+        // rest. "Enrol all" from a marks upload sends the whole sheet, and one
+        // mistyped number (an "O" for a zero) used to refuse every student on it.
+        $clean   = [];
+        $unknown = [];
         foreach ($regs as $r) {
             $reg = trim((string)$r);
             if ($reg === '') {
@@ -366,11 +369,18 @@ class TeacherController extends BaseController
                 [$reg]
             );
             if (!$exists) {
-                $this->error($response, "No student found with registration number \"{$reg}\".", 422);
+                $unknown[$reg] = true;
+                continue;
             }
             $clean[$reg] = true;
         }
-        if ($clean === []) {
+        // Closest real numbers for the ones that matched no student, so the
+        // marks review can offer "did you mean …?" instead of a dead end.
+        $suggestions = $unknown
+            ? (new RegNumberSuggester($this->db))->suggestMany(array_keys($unknown))
+            : [];
+
+        if ($clean === [] && !$unknown) {
             $this->error($response, 'No valid registration numbers supplied.', 422);
         }
 
@@ -396,12 +406,26 @@ class TeacherController extends BaseController
                 }
                 continue;
             }
-            $this->db->execute(
-                "INSERT INTO `module_registrations`
-                    (module_id, student_regnumber, academic_term_id, status)
-                 VALUES (?,?,?, 'registered')",
-                [$moduleId, $reg, $termId]
-            );
+            try {
+                $this->db->execute(
+                    "INSERT INTO `module_registrations`
+                        (module_id, student_regnumber, academic_term_id, status)
+                     VALUES (?,?,?, 'registered')",
+                    [$moduleId, $reg, $termId]
+                );
+            } catch (\PDOException $e) {
+                // Module FK still on the legacy `modules_1` copy — see
+                // migration 2026_10_16_005_module_fix_all.
+                if (($e->errorInfo[1] ?? null) === 1452 && str_contains($e->getMessage(), 'module')) {
+                    $this->error(
+                        $response,
+                        'This module cannot take registrations yet: the database still links registrations to the old module table. '
+                        . 'Ask the system administrator to run migration 2026_10_16_005_module_fix_all.',
+                        409
+                    );
+                }
+                throw $e;
+            }
             $added++;
         }
 
@@ -409,7 +433,15 @@ class TeacherController extends BaseController
         if ($already > 0) {
             $msg .= " {$already} already registered.";
         }
-        $this->success($response, ['added' => $added, 'already' => $already], $msg);
+        if ($unknown) {
+            $msg .= ' ' . count($unknown) . ' not found.';
+        }
+        $this->success($response, [
+            'added'   => $added,
+            'already' => $already,
+            'unknown' => array_keys($unknown),
+            'suggestions' => $suggestions,
+        ], $msg);
     }
 
     /**
