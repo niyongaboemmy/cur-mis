@@ -43,6 +43,8 @@ $router->group('/api/students', function ($router) {
     // Faceted values + counts for the list page's filter panel. Literal
     // segment, so it must stay ahead of the /:id matchers below.
     $router->get('/filter-options',                       [StudentController::class, 'filterOptions']);
+    // Modules attached to an option — feeds the Module/Course picker.
+    $router->get('/option-modules',                       [StudentController::class, 'optionModules']);
     // Bulk CSV export (literal segments must come before /:id).
     $router->get('/export',                               [StudentController::class, 'exportCsv']);
     $router->get('/export-by-academic-year',             [StudentController::class, 'exportByAcademicYear']);
