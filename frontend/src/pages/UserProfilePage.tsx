@@ -19,6 +19,7 @@ import {
 
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import StaffSelfProfileCard from "@/components/staff/StaffSelfProfileCard";
+import EFilingCard from "@/components/staff/EFilingCard";
 import { authService } from "@/services/authService";
 import { useAuthStore } from "@/store/authStore";
 
@@ -323,6 +324,9 @@ export default function UserProfilePage() {
       </form>
 
       {/* Staff profile — staff accounts only; students and applicants have their own portals */}
+      {storeUser && !["student", "applicant"].includes(storeUser.role ?? "") && (
+        <EFilingCard />
+      )}
       {storeUser && !["student", "applicant"].includes(storeUser.role ?? "") && (
         <StaffSelfProfileCard />
       )}
