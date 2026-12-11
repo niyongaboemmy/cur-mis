@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { ChevronDown, ExternalLink, FileText, FolderOpen } from "lucide-react";
 
-import { E_FILING_FORMS } from "@/data/eFilingForms";
+import { E_FILING_FORMS, type EFilingForm } from "@/data/eFilingForms";
+import EFilingFrameModal from "@/components/staff/EFilingFrameModal";
 
 export default function EFilingCard() {
   const [open, setOpen] = useState(false);
+  const [framed, setFramed] = useState<EFilingForm | null>(null);
 
   return (
     <div className="card p-5 space-y-4">
@@ -34,8 +36,16 @@ export default function EFilingCard() {
             <li key={form.label}>
               <a
                 href={form.href}
-                target="_blank"
-                rel="noopener noreferrer"
+                target={form.embed ? undefined : "_blank"}
+                rel={form.embed ? undefined : "noopener noreferrer"}
+                onClick={
+                  form.embed
+                    ? (e) => {
+                        e.preventDefault();
+                        setFramed(form);
+                      }
+                    : undefined
+                }
                 className="flex items-center justify-between gap-3 rounded-xl border border-ink-200 p-4 hover:border-brand hover:bg-ink-50 dark:hover:bg-white/5"
               >
                 <span className="flex items-center gap-3 min-w-0">
@@ -50,6 +60,10 @@ export default function EFilingCard() {
             </li>
           ))}
         </ul>
+      )}
+
+      {framed && (
+        <EFilingFrameModal title={framed.label} src={framed.href} onClose={() => setFramed(null)} />
       )}
     </div>
   );

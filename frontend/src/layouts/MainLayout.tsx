@@ -61,6 +61,7 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuthStore } from "@/store/authStore";
 import { E_FILING_FORMS } from "@/data/eFilingForms";
+import EFilingFrameModal from "@/components/staff/EFilingFrameModal";
 import { PERMISSIONS, LEAVE_STAGE_PERMISSIONS } from "@/constants/permissions";
 import { isSuperadmin } from "@/utils/permissions";
 
@@ -79,6 +80,8 @@ type NavChild = {
   showWhenTeaching?: boolean;
   /** `to` is an absolute URL: open it in a new tab instead of the router. */
   external?: boolean;
+  /** `to` is an absolute URL: open it in the in-app iframe modal. */
+  embed?: boolean;
 };
 type NavNode = {
   id: string;
@@ -157,7 +160,8 @@ const NAV_TREE: NavNode[] = [
     children: E_FILING_FORMS.map((f) => ({
       to: f.href,
       label: f.label,
-      external: true,
+      external: !f.embed,
+      embed: f.embed,
     })),
   },
   // Admin and Dean / HOD: place lecturers (faculty, department, option).
@@ -1379,6 +1383,8 @@ export default function MainLayout() {
   const [scrolled, setScrolled] = useState(false);
   const [campusStatisticsOpen, setCampusStatisticsOpen] = useState(false);
   const [supportReportingOpen, setSupportReportingOpen] = useState(false);
+  const [eFilingFrame, setEFilingFrame] = useState<{ title: string; src: string } | null>(null);
+  const closeEFilingFrame = useCallback(() => setEFilingFrame(null), []);
 
   // Campus Statistics and Support & Reporting render inside the content column
   // (under the top bar, beside the sidebar), like the Payroll System page.
@@ -1672,6 +1678,7 @@ export default function MainLayout() {
               onCampusStatisticsOpen={() => setCampusStatisticsOpen(true)}
               onSupportReportingOpen={() => setSupportReportingOpen(true)}
               onExpandSidebar={() => setCollapsed(false)}
+              onEmbed={(title, src) => setEFilingFrame({ title, src })}
             />
           ))}
 
@@ -1793,6 +1800,14 @@ export default function MainLayout() {
         </motion.main>
       </div>
 
+      {eFilingFrame && (
+        <EFilingFrameModal
+          title={eFilingFrame.title}
+          src={eFilingFrame.src}
+          onClose={closeEFilingFrame}
+        />
+      )}
+
       {/* AiChatWidget hidden until ANTHROPIC_API_KEY is active */}
       {/* <AiChatWidget /> */}
 
@@ -1821,6 +1836,8 @@ type NavNodeItemProps = {
   onSupportReportingOpen?: () => void;
   /** Opens the sidebar; used when a group is clicked while collapsed. */
   onExpandSidebar?: () => void;
+  /** Opens a sub-link in the in-app iframe modal. */
+  onEmbed?: (title: string, src: string) => void;
 };
 
 const NavNodeItem = memo(function NavNodeItem({
@@ -1832,6 +1849,7 @@ const NavNodeItem = memo(function NavNodeItem({
   onCampusStatisticsOpen,
   onSupportReportingOpen,
   onExpandSidebar,
+  onEmbed,
 }: NavNodeItemProps) {
   // Leaf route
   if (!node.children) {
@@ -1893,7 +1911,7 @@ const NavNodeItem = memo(function NavNodeItem({
   const hasActiveChild = node.children.some((c) => c.to === activeUrl);
 
   // When collapsed, treat groups as an "icon-only" button — click goes to first child.
-  if (collapsed && node.children[0].external) {
+  if (collapsed && (node.children[0].external || node.children[0].embed)) {
     return (
       <button
         type="button"
@@ -1948,6 +1966,18 @@ const NavNodeItem = memo(function NavNodeItem({
             <div className="mt-0.5 mb-1 space-y-0.5">
               {node.children.map((child) => {
                 const isActive = child.to === activeUrl;
+                if (child.embed) {
+                  return (
+                    <button
+                      key={child.to}
+                      type="button"
+                      onClick={() => onEmbed?.(child.label, child.to)}
+                      className="nav-sublink nav-sublink-idle w-full text-left"
+                    >
+                      {child.label}
+                    </button>
+                  );
+                }
                 if (child.external) {
                   return (
                     <a

@@ -6,13 +6,16 @@ export interface EFilingForm {
   label: string;
   sub: string;
   href: string;
+  /** Open inside an in-app iframe instead of a new browser tab. */
+  embed?: boolean;
 }
 
 export const E_FILING_FORMS: EFilingForm[] = [
   {
     label: "Internal Memo",
     sub: "Memo for internal communication within the university",
-    href: "https://cur.ac.rw/umis/documents/",
+    href: "https://cur.ac.rw/umis/documents/memo/index.php",
+    embed: true,
   },
   {
     label: "Mission Order",
