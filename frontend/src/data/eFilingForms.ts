@@ -32,6 +32,7 @@ export const E_FILING_FORMS: EFilingForm[] = [
   {
     label: "Purchase Order Form",
     sub: "Order form issued to a supplier",
-    href: "https://cur.ac.rw/umis/documents/",
+    href: "https://cur.ac.rw/umis/documents/purchase_order/index.php",
+    embed: true,
   },
 ];
