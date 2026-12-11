@@ -20,7 +20,8 @@ export const E_FILING_FORMS: EFilingForm[] = [
   {
     label: "Mission Order",
     sub: "Official authorisation for travel or a mission",
-    href: "https://cur.ac.rw/umis/documents/",
+    href: "https://cur.ac.rw/umis/documents/mission_form/index.php",
+    embed: true,
   },
   {
     label: "Purchase Requisitions",
