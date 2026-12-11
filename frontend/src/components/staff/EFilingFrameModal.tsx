@@ -38,7 +38,7 @@ export default function EFilingFrameModal({ title, src, onClose }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-ink-800"
+        className="flex h-[90vh] w-[90vw] max-w-none flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-ink-800"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-ink-200 px-5 py-3 dark:border-ink-700">
           <h2 className="truncate text-base font-semibold text-ink-900 dark:text-white">{title}</h2>
