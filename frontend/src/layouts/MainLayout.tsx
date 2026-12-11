@@ -373,11 +373,6 @@ const NAV_TREE: NavNode[] = [
         permissions: [PERMISSIONS.VIEW_PAYROLL, PERMISSIONS.MANAGE_PAYROLL],
       },
       {
-        to: "/hr/appraisals",
-        label: "Appraisals",
-        permissions: [PERMISSIONS.VIEW_APPRAISALS, PERMISSIONS.VIEW_HR_EMPLOYEES],
-      },
-      {
         to: "/registrar/report",
         label: "Academic Reports",
         permissions: [PERMISSIONS.VIEW_HR_EMPLOYEES],
