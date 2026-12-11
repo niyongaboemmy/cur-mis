@@ -1,32 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ExternalLink, FileText, FolderOpen } from "lucide-react";
 
-/**
- * E-Filing forms available to every staff member from their profile.
- * Edit `href` here to point each form at its document location.
- */
-export const E_FILING_FORMS: { label: string; sub: string; href: string }[] = [
-  {
-    label: "Internal Memo",
-    sub: "Memo for internal communication within the university",
-    href: "https://cur.ac.rw/umis/documents/",
-  },
-  {
-    label: "Mission Order",
-    sub: "Official authorisation for travel or a mission",
-    href: "https://cur.ac.rw/umis/documents/",
-  },
-  {
-    label: "Purchase Requisitions",
-    sub: "Request to procure goods or services",
-    href: "https://cur.ac.rw/umis/documents/",
-  },
-  {
-    label: "Purchase Order Form",
-    sub: "Order form issued to a supplier",
-    href: "https://cur.ac.rw/umis/documents/",
-  },
-];
+import { E_FILING_FORMS } from "@/data/eFilingForms";
 
 export default function EFilingCard() {
   const [open, setOpen] = useState(false);

@@ -26,6 +26,7 @@ import {
   Wallet,
   CalendarDays,
   Package,
+  FolderOpen,
   Presentation,
   LifeBuoy,
   type LucideIcon,
@@ -59,6 +60,7 @@ import {
 } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuthStore } from "@/store/authStore";
+import { E_FILING_FORMS } from "@/data/eFilingForms";
 import { PERMISSIONS, LEAVE_STAGE_PERMISSIONS } from "@/constants/permissions";
 import { isSuperadmin } from "@/utils/permissions";
 
@@ -75,6 +77,8 @@ type NavChild = {
   hideForRoles?: string[];
   /** Also show to anyone assigned a module (user.is_teaching), whatever their role. */
   showWhenTeaching?: boolean;
+  /** `to` is an absolute URL: open it in a new tab instead of the router. */
+  external?: boolean;
 };
 type NavNode = {
   id: string;
@@ -144,6 +148,18 @@ const NAV_TREE: NavNode[] = [
   { id: "home", label: "Home", icon: Home, to: "/" },
   // Staff profile (account menu target). Students and applicants use their own portal profile.
   { id: "my-profile", label: "My Profile", icon: UserIcon, to: "/profile", hideForRoles: ["student", "applicant"] },
+  // Staff office forms (E-Filing). Students and applicants do not see it.
+  {
+    id: "e-filing",
+    label: "E-Filing",
+    icon: FolderOpen,
+    hideForRoles: ["student", "applicant"],
+    children: E_FILING_FORMS.map((f) => ({
+      to: f.href,
+      label: f.label,
+      external: true,
+    })),
+  },
   // Admin and Dean / HOD: place lecturers (faculty, department, option).
   { id: "lecturer-placement", label: "Lecturers", icon: UserIcon, to: "/lecturers" },
   {
@@ -1655,6 +1671,7 @@ export default function MainLayout() {
               onToggle={toggleGroup}
               onCampusStatisticsOpen={() => setCampusStatisticsOpen(true)}
               onSupportReportingOpen={() => setSupportReportingOpen(true)}
+              onExpandSidebar={() => setCollapsed(false)}
             />
           ))}
 
@@ -1802,6 +1819,8 @@ type NavNodeItemProps = {
   onToggle: (id: string) => void;
   onCampusStatisticsOpen?: () => void;
   onSupportReportingOpen?: () => void;
+  /** Opens the sidebar; used when a group is clicked while collapsed. */
+  onExpandSidebar?: () => void;
 };
 
 const NavNodeItem = memo(function NavNodeItem({
@@ -1812,6 +1831,7 @@ const NavNodeItem = memo(function NavNodeItem({
   onToggle,
   onCampusStatisticsOpen,
   onSupportReportingOpen,
+  onExpandSidebar,
 }: NavNodeItemProps) {
   // Leaf route
   if (!node.children) {
@@ -1873,6 +1893,19 @@ const NavNodeItem = memo(function NavNodeItem({
   const hasActiveChild = node.children.some((c) => c.to === activeUrl);
 
   // When collapsed, treat groups as an "icon-only" button — click goes to first child.
+  if (collapsed && node.children[0].external) {
+    return (
+      <button
+        type="button"
+        title={node.label}
+        onClick={onExpandSidebar}
+        className="flex items-center justify-center h-10 w-full rounded-lg transition-colors text-ink-500 hover:bg-ink-50 hover:text-ink-900 dark:text-ink-400 dark:hover:bg-ink-700/50 dark:hover:text-white"
+      >
+        <node.icon className="h-[18px] w-[18px]" />
+      </button>
+    );
+  }
+
   if (collapsed) {
     return (
       <NavLink
@@ -1915,6 +1948,19 @@ const NavNodeItem = memo(function NavNodeItem({
             <div className="mt-0.5 mb-1 space-y-0.5">
               {node.children.map((child) => {
                 const isActive = child.to === activeUrl;
+                if (child.external) {
+                  return (
+                    <a
+                      key={child.to}
+                      href={child.to}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="nav-sublink nav-sublink-idle"
+                    >
+                      {child.label}
+                    </a>
+                  );
+                }
                 return (
                   <Link
                     key={child.to}
