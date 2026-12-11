@@ -26,7 +26,8 @@ export const E_FILING_FORMS: EFilingForm[] = [
   {
     label: "Purchase Requisitions",
     sub: "Request to procure goods or services",
-    href: "https://cur.ac.rw/umis/documents/",
+    href: "https://cur.ac.rw/umis/documents/purchase_requisition/index.php",
+    embed: true,
   },
   {
     label: "Purchase Order Form",
