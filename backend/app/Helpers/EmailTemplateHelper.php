@@ -125,7 +125,7 @@ class EmailTemplateHelper
             <p style='margin: 0 0 8px 0;'><strong>Need help?</strong> Reach out to our admissions office:</p>
             <ul style='color:#374151; line-height:1.8; padding-left: 18px; margin: 8px 0 16px 0;'>
                 <li><strong>Email:</strong> <a href='mailto:admissions@cur.ac.rw' style='color:#1e40af;'>admissions@cur.ac.rw</a></li>
-                <li><strong>Phone:</strong> +250 788 351 906</li>
+                <li><strong>Phone:</strong> 250733214677</li>
                 <li><strong>Website:</strong> <a href='https://www.cur.ac.rw' style='color:#1e40af;'>www.cur.ac.rw</a></li>
                 <li><strong>Address:</strong> Save Campus, Huye District, Southern Province, Rwanda</li>
             </ul>
