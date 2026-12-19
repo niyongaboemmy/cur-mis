@@ -4,8 +4,8 @@ import { X } from "lucide-react";
 import { E_FILING_FORMS } from "@/data/eFilingForms";
 
 /**
- * Shows one E-Filing form inside the MIS shell, so the sidebar and top bar
- * stay visible. Mirrors the other iframe pages (for example StaffProfilePhpPage).
+ * Shows one E-Filing form. The university site refuses to load its forms in an
+ * iframe (X-Frame-Options: SAMEORIGIN), so the form opens in a new tab instead.
  */
 export default function EFilingFramePage() {
   const { formId } = useParams<{ formId: string }>();
@@ -32,12 +32,19 @@ export default function EFilingFramePage() {
           <X className="h-5 w-5" />
         </Link>
       </div>
-      <iframe
-        key={form.slug}
-        src={form.href}
-        title={form.label}
-        className="block w-full flex-1 min-h-0 border-0 bg-white"
-      />
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-[13px] text-ink-600">
+          This form opens in a new tab on the university site. Sign in there with your university account.
+        </p>
+        <a
+          href={form.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-secondary inline-flex"
+        >
+          Open {form.label}
+        </a>
+      </div>
     </div>
   );
 }
