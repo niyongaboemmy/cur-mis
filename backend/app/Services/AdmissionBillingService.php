@@ -1119,11 +1119,12 @@ class AdmissionBillingService
         if ($gap <= 0) {
             throw new \RuntimeException('This bill is already fully settled.');
         }
-        if ($amount - $gap > 0.009) {
-            throw new \RuntimeException(
-                'The amount exceeds the ' . number_format($gap, 0) . ' RWF still owed on this bill.'
-            );
-        }
+
+        // Overpayment is accepted. This bill takes only what it is owed; the excess
+        // goes onto the credit ledger and is drawn against the other open bills (or
+        // held until the next bill is raised), exactly as an overpaid gateway payment is.
+        $applied = round(min($amount, $gap), 2);
+        $excess  = round($amount - $applied, 2);
 
         if ($this->payments->existsForReference($reference)) {
             throw new \RuntimeException('That reference has already been recorded against an admission bill.');
@@ -1132,39 +1133,65 @@ class AdmissionBillingService
         $paidAt  = date('Y-m-d H:i:s');
         $receipt = $this->generateReceiptNumber();
 
-        $paymentId = (int)$this->payments->create([
-            'application_invoice_id' => $billId,
-            'application_id'         => $applicationId,
-            'amount'                 => $amount,
-            'currency'               => (string)$bill['currency'],
-            'payment_method'         => 'MANUAL',
-            'reference_number'       => $reference,
-            'receipt_number'         => $receipt,
-            'service_code'           => $bill['service_code'] ?: null,
-            'source'                 => 'MANUAL',
-            'recorded_by'            => $actorId ?: null,
-            'notes'                  => $notes !== null && trim($notes) !== '' ? mb_substr(trim($notes), 0, 255) : null,
-            'paid_at'                => $paidAt,
-        ]);
+        $written = $this->inTransaction(function () use (
+            $application, $applicationId, $billId, $bill, $applied, $excess, $reference,
+            $receipt, $paidAt, $actorId, $notes
+        ): array {
+            $this->lockApplication($applicationId);
 
-        $this->invoices->applyPayment($billId, $amount, $reference, $paidAt);
+            $paymentId = (int)$this->payments->create([
+                'application_invoice_id' => $billId,
+                'application_id'         => $applicationId,
+                'amount'                 => $applied,
+                'currency'               => (string)$bill['currency'],
+                'payment_method'         => 'MANUAL',
+                'reference_number'       => $reference,
+                'receipt_number'         => $receipt,
+                'service_code'           => $bill['service_code'] ?: null,
+                'source'                 => 'MANUAL',
+                'recorded_by'            => $actorId ?: null,
+                'notes'                  => $notes !== null && trim($notes) !== '' ? mb_substr(trim($notes), 0, 255) : null,
+                'paid_at'                => $paidAt,
+            ]);
 
-        $summary = $this->invoices->summaryFor($applicationId);
+            $this->invoices->applyPayment($billId, $applied, $reference, $paidAt);
+
+            if ($excess > 0.009) {
+                $this->settleGatewayPaymentInTx(
+                    $application,
+                    $reference . '-EXCESS',
+                    $excess,
+                    (string)$bill['currency'],
+                    $paidAt,
+                    (string)($bill['service_code'] ?? ''),
+                    'MANUAL',
+                    $actorId ?: null
+                );
+            }
+
+            return [
+                'payment_id' => $paymentId,
+                'summary'    => $this->invoices->summaryFor($applicationId),
+            ];
+        });
+        $summary = $written['summary'];
 
         SystemLogService::log(
             'CREATE',
             'ADMISSIONS',
             'Offline admission fee confirmed: application ' . ($application['application_number'] ?? $applicationId)
-                . ', ' . $bill['fee_type'] . ', ' . number_format($amount, 0) . ' RWF, ref ' . $reference . '.',
+                . ', ' . $bill['fee_type'] . ', ' . number_format($applied, 0) . ' RWF applied'
+                . ($excess > 0.009 ? ', ' . number_format($excess, 0) . ' RWF excess held as credit' : '')
+                . ', ref ' . $reference . '.',
             $applicationId,
             'student_application',
-            ['bill_id' => $billId, 'amount' => $amount, 'reference' => $reference, 'source' => 'MANUAL']
+            ['bill_id' => $billId, 'amount' => $amount, 'applied' => $applied, 'excess' => $excess, 'reference' => $reference, 'source' => 'MANUAL']
         );
 
         $this->announcePayment(
             $application,
-            [['fee_type' => (string)$bill['fee_type'], 'label' => (string)($bill['label'] ?: $bill['fee_type']), 'amount' => $amount, 'receipt_number' => $receipt]],
-            $amount,
+            [['fee_type' => (string)$bill['fee_type'], 'label' => (string)($bill['label'] ?: $bill['fee_type']), 'amount' => $applied, 'receipt_number' => $receipt]],
+            $applied,
             (string)$bill['currency'],
             $reference,
             $summary
@@ -1174,7 +1201,13 @@ class AdmissionBillingService
             $this->onFullyPaid($applicationId);
         }
 
-        return ['payment_id' => $paymentId, 'receipt_number' => $receipt, 'summary' => $summary];
+        return [
+            'payment_id'     => $written['payment_id'],
+            'receipt_number' => $receipt,
+            'applied'        => $applied,
+            'excess'         => $excess,
+            'summary'        => $summary,
+        ];
     }
 
     /**

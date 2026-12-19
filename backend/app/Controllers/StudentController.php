@@ -998,7 +998,7 @@ class StudentController extends BaseController
         if (!empty($data['campus'])) {
             $campusId = $this->resolveCampusByIdOrName((string)$data['campus']);
         } else {
-            $campusId = $this->getTabaCampusId();
+            $campusId = $this->getHuyeCampusId();
         }
 
         $id = $this->studentModel->create([
@@ -1725,10 +1725,12 @@ class StudentController extends BaseController
         return $row ? (string)(int)$row['id'] : false;
     }
 
-    private function getTabaCampusId(): null|string
+    /** Default campus for students created without one: Huye Campus
+     *  (Save + Taba merged; see migration 2026_11_09_001). */
+    private function getHuyeCampusId(): null|string
     {
         $row = $this->studentModel->db()->fetchOne(
-            "SELECT id FROM `campuses` WHERE LOWER(name) = LOWER('Taba') LIMIT 1"
+            "SELECT id FROM `campuses` WHERE code = 'HUYE' LIMIT 1"
         );
         return $row ? (string)(int)$row['id'] : null;
     }
@@ -1907,8 +1909,8 @@ class StudentController extends BaseController
                     }
                     $campusId = $resolved;
                 } else {
-                    // Default to Taba Campus if none provided
-                    $campusId = $this->getTabaCampusId();
+                    // Default to Huye Campus if none provided
+                    $campusId = $this->getHuyeCampusId();
                 }
 
                 $regnum = trim((string)($assoc['regnumber'] ?? ''));
@@ -4195,16 +4197,45 @@ class StudentController extends BaseController
             LIMIT 20
         ", $bind);
 
-        // student.campus stores the campuses.id as a varchar — join for a
-        // human-readable label, fall back to the raw value for legacy rows.
+        // student.campus holds a mix of campuses.id values ('1', '2', '3', '21'),
+        // free-text labels ('Taba Campus', 'Save Campus', 'SAVE CAMPUS') and
+        // legacy spellings. Group them into the three reporting campuses:
+        // Huye (Save + Taba), Kigali and Ngoma. Unrecognised values stay on
+        // their own row under the raw text so no student disappears from the total.
         $byCampus = $db->fetchAll("
-            SELECT s.campus AS value, c.name AS label, COUNT(*) AS total
-            FROM student s
-            LEFT JOIN campuses c ON c.id = s.campus
-            WHERE LOWER(s.student_state) = 'active'
-              AND s.campus IS NOT NULL AND s.campus <> ''
-              {$combinedS}
-            GROUP BY s.campus, c.name
+            SELECT grp.value, grp.label, COUNT(*) AS total
+            FROM (
+                SELECT
+                    CASE
+                        WHEN TRIM(s.campus) IN ('1', '2')
+                          OR UPPER(TRIM(s.campus)) IN ('SAVE', 'SAVE CAMPUS', 'SAVE-CAMPUS', 'TABA', 'TABA CAMPUS', 'TABA-CAMPUS', 'HUYE', 'HUYE CAMPUS')
+                            THEN 'HUYE'
+                        WHEN TRIM(s.campus) = '3'
+                          OR UPPER(TRIM(s.campus)) IN ('KIGALI', 'KIGALI CAMPUS')
+                            THEN 'KIGALI'
+                        WHEN TRIM(s.campus) = '21'
+                          OR UPPER(TRIM(s.campus)) IN ('NGOMA', 'NGOMA LEARNING CENTER', 'NGOMA LEARNING CENTRE')
+                            THEN 'NGOMA'
+                        ELSE TRIM(s.campus)
+                    END AS value,
+                    CASE
+                        WHEN TRIM(s.campus) IN ('1', '2')
+                          OR UPPER(TRIM(s.campus)) IN ('SAVE', 'SAVE CAMPUS', 'SAVE-CAMPUS', 'TABA', 'TABA CAMPUS', 'TABA-CAMPUS', 'HUYE', 'HUYE CAMPUS')
+                            THEN 'Huye Campus'
+                        WHEN TRIM(s.campus) = '3'
+                          OR UPPER(TRIM(s.campus)) IN ('KIGALI', 'KIGALI CAMPUS')
+                            THEN 'Kigali Campus'
+                        WHEN TRIM(s.campus) = '21'
+                          OR UPPER(TRIM(s.campus)) IN ('NGOMA', 'NGOMA LEARNING CENTER', 'NGOMA LEARNING CENTRE')
+                            THEN 'Ngoma Learning Center'
+                        ELSE TRIM(s.campus)
+                    END AS label
+                FROM student s
+                WHERE LOWER(s.student_state) = 'active'
+                  AND s.campus IS NOT NULL AND TRIM(s.campus) <> ''
+                  {$combinedS}
+            ) grp
+            GROUP BY grp.value, grp.label
             ORDER BY total DESC
             LIMIT 20
         ", $bind);
@@ -6179,17 +6210,24 @@ class StudentController extends BaseController
         $db = $this->studentModel->db();
         $db->beginTransaction();
         try {
+            // Carry the uploaded visa document forward (same as meAddVisa),
+            // so editing the dates does not detach the file.
+            $prev = $this->visaModel->currentForStudent($id);
             $this->visaModel->markAllNonCurrent($id);
             $newId = (int)$this->visaModel->create([
-                'student_id'        => $id,
-                'country_of_origin' => trim((string)$data['country_of_origin']),
-                'entry_date'        => $data['entry_date'],
-                'visa_issue_date'   => $data['visa_issue_date'],
-                'visa_expiry_date'  => $data['visa_expiry_date'],
-                'visa_type'         => (string)($data['visa_type'] ?? '') ?: null,
-                'notes'             => (string)($data['notes'] ?? '') ?: null,
-                'is_current'        => 1,
-                'created_by'        => (int)($authUser['id'] ?? 0) ?: null,
+                'student_id'                  => $id,
+                'country_of_origin'           => trim((string)$data['country_of_origin']),
+                'entry_date'                  => $data['entry_date'],
+                'visa_issue_date'             => $data['visa_issue_date'],
+                'visa_expiry_date'            => $data['visa_expiry_date'],
+                'visa_type'                   => (string)($data['visa_type'] ?? '') ?: null,
+                'notes'                       => (string)($data['notes'] ?? '') ?: null,
+                'is_current'                  => 1,
+                'created_by'                  => (int)($authUser['id'] ?? 0) ?: null,
+                'visa_document_file_id'       => $prev['visa_document_file_id']       ?? null,
+                'visa_document_original_name' => $prev['visa_document_original_name'] ?? null,
+                'visa_document_mime'          => $prev['visa_document_mime']          ?? null,
+                'visa_document_size'          => $prev['visa_document_size']          ?? null,
             ]);
             // Flag the student as international (idempotent).
             $db->execute("UPDATE `student` SET is_international = 1 WHERE id = ?", [$id]);

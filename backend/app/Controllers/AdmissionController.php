@@ -494,12 +494,16 @@ class AdmissionController extends BaseController
             $this->error($response, $e->getMessage(), 422);
         }
 
+        $excessNote = $result['excess'] > 0.009
+            ? ' ' . number_format($result['excess'], 0) . ' RWF above this fee is held as credit against the other fees.'
+            : '';
+
         $this->success(
             $response,
             $result,
-            $result['summary']['fully_paid']
+            ($result['summary']['fully_paid']
                 ? 'Payment recorded. All admission fees are settled — the registration number is being issued.'
-                : 'Payment recorded. The applicant has been notified.',
+                : 'Payment recorded. The applicant has been notified.') . $excessNote,
             201
         );
     }

@@ -652,6 +652,8 @@ export interface AdmissionPaymentStatus {
   billed:             boolean
   required:           number
   paid:               number
+  held_as_credit:     number
+  excess:             number
   balance:            number
   sufficient:         boolean
   message:            string

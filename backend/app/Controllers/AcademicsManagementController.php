@@ -395,6 +395,15 @@ class AcademicsManagementController extends BaseController
         if (!isset($this->models[$entity])) {
             $this->error($response, 'Entity not found.', 404);
         }
+        // A module is placed by its programmes, not by a department field, so the
+        // department must be known before the scope check: otherwise a scoped
+        // account is refused for a module it may create. Same rule as the fill-in below.
+        if ($entity === 'modules' && empty($data['department']) && !empty($data['program_ids']) && is_array($data['program_ids'])) {
+            $firstOption = $this->models['options']->find((int)$data['program_ids'][0]);
+            if ($firstOption && !empty($firstOption['department_id'])) {
+                $data['department'] = (int)$firstOption['department_id'];
+            }
+        }
         $this->guardScope($request, $response, $entity, null, $data);
 
         // For modules, `program_ids` and `level_ids` are meta — pull them

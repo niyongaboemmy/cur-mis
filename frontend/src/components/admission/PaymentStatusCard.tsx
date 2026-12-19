@@ -53,12 +53,18 @@ export default function PaymentStatusCard({ applicationId }: Props) {
         </div>
         <div>
           <dt className="uppercase tracking-wide opacity-70">Total paid</dt>
-          <dd className="font-black text-[15px]">{money(s.paid)}</dd>
+          <dd className="font-black text-[15px]">{money(s.paid + s.held_as_credit)}</dd>
         </div>
         <div>
           <dt className="uppercase tracking-wide opacity-70">Balance</dt>
           <dd className="font-black text-[15px]">{money(s.balance)}</dd>
         </div>
+        {s.excess > 0 && (
+          <div className="col-span-3">
+            <dt className="uppercase tracking-wide opacity-70">Exceeds requirement by</dt>
+            <dd className="font-black text-[15px]">{money(s.excess)} — held as credit</dd>
+          </div>
+        )}
       </dl>
 
       {s.bills.length > 0 && (

@@ -39,17 +39,23 @@ class TranscriptPdf
      * @param array{code:string,url:string,issued_on:string}|null $verification
      *        from {@see \App\Services\TranscriptVerificationService::issue()}; when
      *        given, every sheet carries the QR code that verifies it
+     * @param bool $studentCopy  true for the student's own download: a diagonal
+     *                           "student copy, not official" mark is printed on
+     *                           every sheet. The registry's copies stay clean.
      */
-    public static function buildHtml(array $student, array $rows, ?array $verification = null): string
+    public static function buildHtml(array $student, array $rows, ?array $verification = null, bool $studentCopy = false): string
     {
         $groups   = self::groupByLevel($rows);
+        $mark     = $studentCopy ? self::watermarkHtml((string)($student['regnumber'] ?? '')) : '';
 
         if (!$groups) {
             $pages = self::pageHtml(
                 self::bioHtml($student, self::levelLine(null)),
                 '',
                 self::closingHtml('', '', $verification),
-                true
+                true,
+                false,
+                $mark
             );
         } else {
             $pages    = '';
@@ -67,7 +73,8 @@ class TranscriptPdf
                         $verification,
                     ),
                     false,
-                    !$isLast
+                    !$isLast,
+                    $mark
                 );
             }
         }
@@ -117,12 +124,32 @@ HTML;
 
     /* ── page assembly ─────────────────────────────────────────────────── */
 
+    /**
+     * The student-copy mark. Sits first in the sheet so it paints underneath the
+     * letterhead and the table, and it is positioned absolutely so it never
+     * moves the layout.
+     */
+    private static function watermarkHtml(string $reg): string
+    {
+        $reg  = htmlspecialchars($reg);
+        $date = date('d-m-Y');
+
+        return <<<HTML
+<div class="watermark">
+    <span class="wm-main">STUDENT COPY</span><br>
+    <span class="wm-sub">NOT AN OFFICIAL TRANSCRIPT</span><br>
+    <span class="wm-sub">{$reg} · {$date}</span>
+  </div>
+HTML;
+    }
+
     private static function pageHtml(
         string $bio,
         string $table,
         string $closing,
         bool $empty = false,
-        bool $break = false
+        bool $break = false,
+        string $mark = ''
     ): string {
         $header = PdfLayout::headerHtml();
         $brk    = $break ? ' brk' : '';
@@ -132,6 +159,7 @@ HTML;
 
         return <<<HTML
 <div class="page{$brk}">
+  {$mark}
   {$header}
   <h1 class="doc-title">ACADEMIC TRANSCRIPT</h1>
 
@@ -674,8 +702,14 @@ body { font-family: {$font}; font-size: {$size}; color: #000; margin: 0; width: 
 
 /* One sheet per level. The last page must not carry a break or DOMPDF emits a
    trailing blank page. */
-.page { padding: 0; }
+.page { padding: 0; position: relative; }
 .page.brk { page-break-after: always; }
+
+/* Student copy: one diagonal block behind each sheet. Pale grey rather than a
+   transparent colour, because DOMPDF's opacity support is partial. */
+.watermark { position: absolute; top: 330pt; left: -13pt; width: 620pt; text-align: center; transform: rotate(-35deg); }
+.watermark .wm-main { font-size: 40pt; font-weight: bold; color: #dedede; letter-spacing: 3pt; }
+.watermark .wm-sub { font-size: 16pt; font-weight: bold; color: #e6e6e6; }
 
 .doc-title { text-align: center; font-size: 14pt; font-weight: bold; margin: 0 0 8pt; }
 

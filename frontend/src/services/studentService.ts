@@ -633,6 +633,13 @@ export const studentService = {
    *  already active and each dimension comes back counted with the others
    *  applied but its own excluded, so the panel can show what a click does
    *  before the user makes it. */
+  /** Modules attached to an option — the Module/Course picker's choices. */
+  optionModules: (optionId: number | string) =>
+    api.get<{ id: number; code: string; name: string }[]>(
+      '/students/option-modules',
+      { option_id: optionId },
+    ),
+
   filterOptions: (params: StudentListParams = {}, signal?: AbortSignal) =>
     api.get<StudentFilterOptions>(
       '/students/filter-options',

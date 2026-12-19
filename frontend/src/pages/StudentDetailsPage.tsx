@@ -431,7 +431,9 @@ export default function StudentDetailsPage({
         {tab === "finance" && (
           <StudentFinanceTab student={student} selfMode={selfMode} />
         )}
-        {tab === "transcript" && <TranscriptTab student={student} />}
+        {tab === "transcript" && (
+          <TranscriptTab student={student} selfMode={selfMode} />
+        )}
         {tab === "idcard" && !selfMode && <IdCardTab student={student} />}
       </div>
 
@@ -776,7 +778,15 @@ function VisaSection({
   }, [current?.id, lockedCountryName]);
 
   const saveMutation = useMutation({
-    mutationFn: (payload: typeof form) => studentService.meAddVisa(payload),
+    // Self-service students save to /me/visa; staff viewing a student save to
+    // /students/:id/visa (the old code always hit /me/visa, which 404s for staff).
+    mutationFn: (payload: typeof form) =>
+      selfMode
+        ? studentService.meAddVisa(payload)
+        : studentService.addVisaRecord(studentId, {
+            ...payload,
+            entry_date: current?.entry_date || payload.visa_issue_date,
+          }),
     onSuccess: () => {
       toast.success("Visa information saved.");
       setEditing(false);
@@ -5787,41 +5797,65 @@ const TR_STATUS_BADGE: Record<string, string> = {
   rejected:   'bg-red-100 text-red-800',
 }
 
-function TranscriptTab({ student }: { student: any }) {
+function TranscriptTab({
+  student,
+  selfMode = false,
+}: {
+  student: any;
+  selfMode?: boolean;
+}) {
   const { levelName } = useLevels();
 
   // Use the numeric student id — regnumbers may contain slashes that break
   // the regnumber-segmented route. The backend resolves id → regnumber.
   const studentId = student?.id as number | string | undefined;
 
+  // A student reads their own transcript through the self-service endpoints
+  // (gated by VIEW_MY_MODULES). The admin endpoints need VIEW_MODULE_MARKS, so
+  // calling them from a student account failed and the tab wrongly reported
+  // that no marks existed.
+  const canLoad = selfMode || !!studentId;
+
   const marksQ = useQuery({
-    queryKey: ["student-marks", studentId],
-    queryFn: () => marksService.studentMarksById(studentId as number),
-    enabled: !!studentId,
+    queryKey: selfMode ? ["student-marks", "me"] : ["student-marks", studentId],
+    queryFn: () =>
+      selfMode
+        ? marksService.myMarks()
+        : marksService.studentMarksById(studentId as number),
+    enabled: canLoad,
   });
 
   const gpaQ = useQuery({
-    queryKey: ["student-gpa", studentId],
-    queryFn: () => gradeService.gpaById(studentId as number),
-    enabled: !!studentId,
+    queryKey: selfMode ? ["student-gpa", "me"] : ["student-gpa", studentId],
+    queryFn: () =>
+      selfMode ? gradeService.myGpa() : gradeService.gpaById(studentId as number),
+    enabled: canLoad,
   });
 
+  // Both branches resolve to the same shape: the array of requests.
   const requestsQ = useQuery({
-    queryKey: ["transcript-requests-student", studentId],
-    queryFn: () => transcriptService.list({ search: student?.regnumber }),
-    enabled: !!studentId,
+    queryKey: selfMode
+      ? ["transcript-requests-student", "me"]
+      : ["transcript-requests-student", studentId],
+    queryFn: async (): Promise<any[]> =>
+      selfMode
+        ? ((await transcriptService.myRequests()).data ?? [])
+        : ((await transcriptService.list({ search: student?.regnumber })).data?.data ?? []),
+    enabled: canLoad,
   });
 
   const download = useMutation({
     mutationFn: () =>
-      marksService.downloadStudentTranscriptById(studentId as number),
+      selfMode
+        ? marksService.downloadTranscript()
+        : marksService.downloadStudentTranscriptById(studentId as number),
     onError: (e: any) =>
       toast.error(
         e?.response?.data?.message ?? "Could not download transcript",
       ),
   });
 
-  if (!studentId) {
+  if (!canLoad) {
     return (
       <div className="card p-8 text-center text-ink-400">
         This student record is missing an internal id, so a transcript cannot be
@@ -5955,11 +5989,11 @@ function TranscriptTab({ student }: { student: any }) {
       <TClassificationCard classification={totals?.classification} />
 
       {/* Transcript request history (admin view) */}
-      {(requestsQ.data?.data?.data ?? []).length > 0 && (
+      {(requestsQ.data ?? []).length > 0 && (
         <div className="card p-4">
           <h3 className="text-[12px] font-semibold text-ink-500 uppercase mb-3">Transcript Request History</h3>
           <div className="space-y-2">
-            {(requestsQ.data?.data?.data ?? []).map((r: any) => (
+            {(requestsQ.data ?? []).map((r: any) => (
               <div key={r.id} className="flex items-center justify-between text-[13px] border-b border-ink-100 dark:border-ink-700 pb-2 last:border-0 last:pb-0">
                 <div>
                   <span className="font-medium capitalize">{r.request_type}</span>
@@ -6033,7 +6067,7 @@ function TranscriptTab({ student }: { student: any }) {
                   >
                     <td className="px-3 py-2 text-ink-500">{i + 1}</td>
                     <td className="px-3 py-2 font-mono">
-                      {notMarked ? (
+                      {notMarked && !selfMode ? (
                         <Link
                           to={`/modules/marks?module_id=${r.module_id}`}
                           className="text-amber-700 dark:text-amber-400 font-semibold hover:underline"

@@ -782,12 +782,17 @@ function ConfirmOfflinePaymentModal({
             className="input"
             value={amount}
             min={1}
-            max={bill.balance}
             onChange={(e) => setAmount(e.target.value)}
           />
           <p className="text-[12px] text-ink-500 mt-1 tabular-nums">
             {fmt(bill.balance)} {bill.currency} still owed on this fee.
           </p>
+          {Number(amount) > bill.balance && (
+            <p className="text-[12px] text-amber-700 dark:text-amber-300 mt-1 tabular-nums">
+              {fmt(Number(amount) - bill.balance)} {bill.currency} is more than this fee needs. This fee is marked paid
+              and the excess is held as credit against the other fees.
+            </p>
+          )}
         </div>
 
         <div>

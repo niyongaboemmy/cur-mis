@@ -107,8 +107,14 @@ class AdmissionPaymentStatusService
             $paidApplicationFee += (float)$p['amount'];
         }
 
-        $balance    = round(max(0.0, $required - $paidAdmission), 2);
-        $sufficient = $paidAdmission + self::EPSILON >= $required;
+        // Money received but not yet drawn on a bill (no open bill to take it) still
+        // counts as paid. Anything received beyond the total required is the excess.
+        $heldAsCredit = (new \App\Models\ApplicationCreditModel())->summaryFor($applicationId)['unapplied'];
+        $received     = round($paidAdmission + $heldAsCredit, 2);
+
+        $balance    = round(max(0.0, $required - $received), 2);
+        $sufficient = $received + self::EPSILON >= $required;
+        $excess     = $sufficient && $bills !== [] ? round(max(0.0, $received - $required), 2) : 0.0;
 
         // The flat columns on the application keep one cumulative figure. When
         // it disagrees with the ledgers, the ledgers win and staff are told.
@@ -123,6 +129,8 @@ class AdmissionPaymentStatusService
             'billed'             => $bills !== [],
             'required'           => round($required, 2),
             'paid'               => round($paidAdmission, 2),
+            'held_as_credit'     => round($heldAsCredit, 2),
+            'excess'             => $excess,
             'balance'            => $balance,
             'sufficient'         => $sufficient,
             'bills'              => $billRows,
@@ -135,7 +143,7 @@ class AdmissionPaymentStatusService
                 'matches_ledger' => abs($flatPaid - $ledgerTotal) <= self::EPSILON
                     || abs($flatPaid - $paidAdmission) <= self::EPSILON,
             ],
-            'message'            => $this->message($bills !== [], $sufficient, $balance, $paidAdmission, $required),
+            'message'            => $this->message($bills !== [], $sufficient, $balance, $received, $required, $excess),
         ];
     }
 
@@ -207,14 +215,18 @@ class AdmissionPaymentStatusService
         return $rows;
     }
 
-    private function message(bool $billed, bool $sufficient, float $balance, float $paid, float $required): string
+    private function message(bool $billed, bool $sufficient, float $balance, float $paid, float $required, float $excess): string
     {
         if (!$billed) {
             return 'No admission fees have been billed for this applicant yet, so there is nothing to check against.';
         }
         if ($sufficient) {
-            return 'Paid ' . number_format($paid, 0) . ' of ' . number_format($required, 0)
+            $text = 'Paid ' . number_format($paid, 0) . ' of ' . number_format($required, 0)
                 . ' RWF. The admission fees are settled, so the next step can proceed.';
+            if ($excess > self::EPSILON) {
+                $text .= ' The applicant paid ' . number_format($excess, 0) . ' RWF more than required; this excess is recorded as credit.';
+            }
+            return $text;
         }
 
         return 'Insufficient payment: ' . number_format($paid, 0) . ' of ' . number_format($required, 0)

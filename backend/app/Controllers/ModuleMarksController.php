@@ -1437,7 +1437,9 @@ class ModuleMarksController extends BaseController
 
     /**
      * GET /api/marks/my/transcript[?academic_year_id=]
-     * Streams the student's transcript as a PDF.
+     * Streams the student's own transcript as a PDF. It is a student copy, so
+     * every sheet carries the "student copy, not official" mark; the registry's
+     * copies, streamed by studentTranscript(), do not.
      */
     public function myTranscript(Request $request, Response $response): never
     {
@@ -1447,7 +1449,7 @@ class ModuleMarksController extends BaseController
         [$rows, , $student] = $this->loadTranscriptRows($reg, $request);
         // Recorded under a verification code printed, with its QR, on every sheet.
         $verification = TranscriptVerificationService::issue($student, $rows, $this->authUserId($request) ?: null, $request);
-        $html = TranscriptPdf::buildHtml($student, $rows, $verification);
+        $html = TranscriptPdf::buildHtml($student, $rows, $verification, true);
         TranscriptPdf::stream($html, "transcript-{$reg}.pdf");
     }
 

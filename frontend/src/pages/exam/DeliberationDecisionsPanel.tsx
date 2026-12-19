@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Loader2, Gavel, AlertTriangle, Check, X, ArrowUpRight } from 'lucide-react'
+import { Loader2, Gavel, AlertTriangle, Check, X, ArrowUpRight, Plus } from 'lucide-react'
 import {
   deliberationService,
   type DeliberationOutcome,
   type DeliberationDecision,
+  type DecisionInput,
   type FinalizePreview,
 } from '@/services/deliberationService'
 import { useLevels } from '@/hooks/useLevels'
@@ -51,8 +52,13 @@ export default function DeliberationDecisionsPanel({
   sessionId, finalized, stdOption, onFinalized,
 }: Props) {
   const qc = useQueryClient()
-  const { levelName } = useLevels()
+  const { levels, levelName } = useLevels()
   const [confirming, setConfirming] = useState(false)
+
+  /* ── record-a-decision form ──────────────────────────────────── */
+  const EMPTY_FORM = { reg: '', outcome: 'promote' as DeliberationOutcome, levelFrom: '', levelTo: '', carry: '', reason: '' }
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [formOpen, setFormOpen] = useState(false)
 
   const decisionsQ = useQuery({
     queryKey: ['deliberation', sessionId, 'decisions'],
@@ -93,6 +99,39 @@ export default function DeliberationDecisionsPanel({
     onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Could not finalise the session.'),
   })
 
+  const saveDecision = useMutation({
+    mutationFn: () => {
+      const reg = form.reg.trim().toUpperCase()
+      const decision: DecisionInput = {
+        student_regnumber: reg,
+        outcome: form.outcome,
+        level_from: form.levelFrom ? Number(form.levelFrom) : null,
+        level_to:   form.outcome === 'promote' && form.levelTo ? Number(form.levelTo) : null,
+        carry_modules: form.outcome === 'repeat_modules' ? (form.carry.trim() || null) : null,
+        reason: form.reason.trim() || null,
+      }
+      return deliberationService.saveDecisions(sessionId, [decision])
+    },
+    onSuccess: () => {
+      toast.success('Decision recorded.')
+      setForm(EMPTY_FORM)
+      setFormOpen(false)
+      qc.invalidateQueries({ queryKey: ['deliberation', sessionId, 'decisions'] })
+    },
+    onError: (e: any) => {
+      const errs = e?.response?.data?.errors
+      const first = errs && typeof errs === 'object' ? Object.values(errs)[0] : null
+      toast.error(
+        Array.isArray(first) && first.length ? String(first[0]) : (e?.response?.data?.message ?? 'Could not record the decision.'),
+      )
+    },
+  })
+
+  const formValid =
+    form.reg.trim() !== '' &&
+    (form.outcome !== 'promote' || form.levelTo !== '') &&
+    (form.outcome !== 'repeat_modules' || form.carry.trim() !== '')
+
   if (decisionsQ.isLoading) {
     return <div className="p-4 text-center"><Loader2 className="w-5 h-5 animate-spin mx-auto text-brand" /></div>
   }
@@ -121,9 +160,99 @@ export default function DeliberationDecisionsPanel({
         )}
       </div>
 
+      {!finalized && (
+        formOpen ? (
+          <form
+            className="rounded-lg border border-ink-200 dark:border-ink-700 p-3 grid gap-2 sm:grid-cols-2"
+            onSubmit={(e) => { e.preventDefault(); if (formValid) saveDecision.mutate() }}
+          >
+            <label className="text-[11px] font-semibold text-ink-500 flex flex-col gap-1">
+              Registration number
+              <input
+                className="rounded-md border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 px-2 py-1.5 text-[12.5px] font-mono uppercase"
+                value={form.reg}
+                onChange={(e) => setForm({ ...form, reg: e.target.value })}
+                placeholder="1CUR26AK013362"
+                required
+              />
+            </label>
+            <label className="text-[11px] font-semibold text-ink-500 flex flex-col gap-1">
+              Outcome
+              <select
+                className="rounded-md border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 px-2 py-1.5 text-[12.5px]"
+                value={form.outcome}
+                onChange={(e) => setForm({ ...form, outcome: e.target.value as DeliberationOutcome })}
+              >
+                {OUTCOMES.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label} — {o.hint}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-[11px] font-semibold text-ink-500 flex flex-col gap-1">
+              Current level
+              <select
+                className="rounded-md border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 px-2 py-1.5 text-[12.5px]"
+                value={form.levelFrom}
+                onChange={(e) => setForm({ ...form, levelFrom: e.target.value })}
+              >
+                <option value="">—</option>
+                {levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </label>
+            {form.outcome === 'promote' && (
+              <label className="text-[11px] font-semibold text-ink-500 flex flex-col gap-1">
+                Promote to
+                <select
+                  className="rounded-md border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 px-2 py-1.5 text-[12.5px]"
+                  value={form.levelTo}
+                  onChange={(e) => setForm({ ...form, levelTo: e.target.value })}
+                  required
+                >
+                  <option value="">Select level…</option>
+                  {levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </label>
+            )}
+            {form.outcome === 'repeat_modules' && (
+              <label className="text-[11px] font-semibold text-ink-500 flex flex-col gap-1">
+                Modules to resit (codes, comma-separated)
+                <input
+                  className="rounded-md border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 px-2 py-1.5 text-[12.5px] font-mono"
+                  value={form.carry}
+                  onChange={(e) => setForm({ ...form, carry: e.target.value })}
+                  placeholder="ENG8481, BFP83117"
+                  required
+                />
+              </label>
+            )}
+            <label className="text-[11px] font-semibold text-ink-500 flex flex-col gap-1 sm:col-span-2">
+              Reason / minute reference
+              <input
+                className="rounded-md border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 px-2 py-1.5 text-[12.5px]"
+                value={form.reason}
+                onChange={(e) => setForm({ ...form, reason: e.target.value })}
+              />
+            </label>
+            <div className="sm:col-span-2 flex justify-end gap-2">
+              <button type="button" className="btn-ghost btn-sm" onClick={() => { setForm(EMPTY_FORM); setFormOpen(false) }}>
+                <X className="w-3.5 h-3.5" /> Cancel
+              </button>
+              <button type="submit" className="btn-primary btn-sm disabled:opacity-50" disabled={!formValid || saveDecision.isPending}>
+                {saveDecision.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Save decision
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setFormOpen(true)}>
+            <Plus className="w-3.5 h-3.5" /> Record decision
+          </button>
+        )
+      )}
+
       {decisions.length === 0 ? (
         <p className="text-[12.5px] text-ink-400">
-          No decisions recorded yet. Record an outcome per student from the marks grid,
+          No decisions recorded yet. Use <strong>Record decision</strong> above for each student,
           then finalise to apply them.
         </p>
       ) : (
