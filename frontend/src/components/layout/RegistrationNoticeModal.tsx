@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { useLocation } from 'react-router-dom'
 import { Modal, Button } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
 
@@ -23,6 +24,18 @@ export default function RegistrationNoticeModal() {
 
   const role = (user?.role_name ?? user?.role ?? '').toLowerCase()
   const isStaff = !!user && !user.is_applicant && !NON_STAFF_ROLES.includes(role)
+
+  // Clicking Home (the "/" route) shows the notice again. Each navigation gets
+  // a new location key, so this also fires when Home is clicked on the page
+  // already open. The first key (initial load) is skipped: the open state
+  // above already handles that.
+  const { pathname, key } = useLocation()
+  const firstKey = useRef(key)
+  useEffect(() => {
+    if (key === firstKey.current) return
+    if (pathname === '/' && isStaff) setOpen(true)
+  }, [key, pathname, isStaff])
+
   if (!isStaff || !open) return null
 
   const close = () => {
