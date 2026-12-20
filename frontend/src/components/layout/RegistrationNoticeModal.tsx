@@ -77,7 +77,7 @@ export default function RegistrationNoticeModal() {
           All staff are requested to take note of this change and apply it accordingly.
         </p>
 
-        <p className="mt-4 font-semibold text-ink-900 dark:text-white">CUR Management</p>
+       
       </div>
     </Modal>
   )
