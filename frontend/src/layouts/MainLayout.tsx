@@ -48,6 +48,7 @@ import { useCurrentUser } from "@/hooks/useAuth";
 import { useAcademicScope } from "@/hooks/useAcademicScope";
 import ScopeGate from "@/components/layout/ScopeGate";
 import ModuleRequestGate from "@/components/layout/ModuleRequestGate";
+import RegistrationNoticeModal from "@/components/layout/RegistrationNoticeModal";
 import { useSystemBasics } from "@/hooks/useSystemBasics";
 import { useActivityTracking } from "@/hooks/useActivityTracking";
 
@@ -1596,6 +1597,7 @@ export default function MainLayout() {
         <ScopeGate scope={academicScope} onSubmitted={refreshScope} />
       )}
       <ModuleRequestGate />
+      {!framed && <RegistrationNoticeModal />}
       {/* Blue banner */}
       <BlueBanner />
 
