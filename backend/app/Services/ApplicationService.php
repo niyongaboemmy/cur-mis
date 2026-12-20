@@ -34,6 +34,9 @@ class ApplicationService
     private MailService               $mailService;
     private Database                  $db;
 
+    /** Lowest sequence for a new 1CUR26AK (undergraduate) registration number. */
+    private const UG_SEQUENCE_FLOOR_2026 = 14316;
+
     /** Letter grade → numeric score (out of 100). */
     private const GRADE_MAP = [
         'A+' => 100, 'A'  => 95, 'A-' => 90,
@@ -1152,6 +1155,14 @@ class ApplicationService
                 // Extract the last 6 digits (sequence number)
                 $lastSeq = (int)substr($regNum, -6);
                 $nextSequence = $lastSeq + 1;
+            }
+
+            // Undergraduate numbers start no lower than 1CUR26AK014316. Numbers
+            // 1CUR26AK014064 to 014315 are kept free, so the next undergraduate
+            // admitted gets 014316. If the sequence is already past this value
+            // (live data), nothing changes. Postgraduate numbers are not affected.
+            if ($levelIndicator === 1 && $yearSuffix === '26' && $nextSequence < self::UG_SEQUENCE_FLOOR_2026) {
+                $nextSequence = self::UG_SEQUENCE_FLOOR_2026;
             }
 
             // Format: LCURYYAKNNNNN (e.g., 1CUR26AK000001)
