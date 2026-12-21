@@ -659,6 +659,8 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
   // the backend can resolve it through the permissive std_option matcher,
   // catching legacy student rows that don't have the canonical option id set.
   const program = sp.get("program") ?? "";
+  // Module/course chosen under the Option. Filters to students registered in it.
+  const moduleId = sp.get("module_id") ?? "";
   // Learning mode (Day / Evening / Weekend) — lives in the legacy
   // `student.program` column server-side, but exposed here under its
   // semantic name so the UI doesn't mix it up with the real programme.
@@ -726,6 +728,7 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
       per_page: PER_PAGE,
       q: debouncedQ || undefined,
       std_option: program || undefined,
+      module_id: moduleId || undefined,
       gender: gender || undefined,
       student_state: state === "all" ? undefined : state,
       nationality: nationality || undefined,
@@ -764,6 +767,7 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
     ageMax,
     documentStatus,
     program,
+    moduleId,
     campus,
     intake,
     learning_mode,
@@ -944,6 +948,7 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
     department,
     level,
     program,
+    moduleId,
     learning_mode,
     campus,
     intake,
@@ -964,10 +969,40 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
     return progs.map((o: any) => ({ value: String(o.id), label: String(o.name) }));
   }, [allPrograms, department]);
 
-  // onDepartmentChange removed — Faculty and Department filters removed
+  // Faculty → Department: departments only list those under the chosen faculty.
+  const facultyFacets: FacetOption[] = useMemo(
+    () => (filterOpts?.faculties ?? []).map(withCount),
+    [filterOpts],
+  );
+  const departmentFacets: FacetOption[] = useMemo(
+    () => (filterOpts?.departments ?? [])
+      .filter((d) => !faculty || String(d.faculty_id ?? "") === faculty)
+      .map(withCount),
+    [filterOpts, faculty],
+  );
 
+  // Option → Module/Course: the modules attached to the chosen option.
+  const optionModulesQ = useQuery({
+    queryKey: ['students', 'option-modules', program],
+    queryFn: () => studentService.optionModules(program),
+    enabled: !!program,
+    staleTime: 5 * 60_000,
+  });
+  const moduleFacets: FacetOption[] = useMemo(
+    () => (optionModulesQ.data?.data ?? []).map((m) => ({
+      value: String(m.id),
+      label: m.code ? `${m.code} — ${m.name}` : m.name,
+    })),
+    [optionModulesQ.data],
+  );
+
+  // Each parent clears its children, so a stale pairing never reaches the API.
+  const onFacultyChange = (v: string) =>
+    update({ faculty: v, department: undefined, program: undefined, module_id: undefined });
+  const onDepartmentChange = (v: string) =>
+    update({ department: v, program: undefined, module_id: undefined });
   const onProgramChange = (v: string | undefined) => {
-    update({ program: v || undefined });
+    update({ program: v || undefined, module_id: undefined });
   };
 
   const clearAll = () =>
@@ -1096,7 +1131,24 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
             placeholder="All years"
             className="w-full sm:w-48"
           />
-          {/* Faculty and Department filters removed — use Learning mode instead for attendance reports */}
+          {/* Faculty → Department → Option → Module/Course. Each step narrows
+              the next; choosing a parent clears the children below it. */}
+          <FilterSelect
+            label="Faculty"
+            value={faculty}
+            onChange={onFacultyChange}
+            options={facultyFacets}
+            placeholder="All faculties"
+            className="w-full sm:w-52"
+          />
+          <FilterSelect
+            label="Department"
+            value={department}
+            onChange={onDepartmentChange}
+            options={departmentFacets}
+            placeholder="All departments"
+            className="w-full sm:w-52"
+          />
           {/* Option is Education-only — see showOptionFilter. */}
           {showOptionFilter && (
             <FilterSelect
@@ -1106,6 +1158,16 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
               options={programFacets}
               placeholder="All options"
               className="w-full sm:w-64"
+            />
+          )}
+          {showOptionFilter && program && (
+            <FilterSelect
+              label="Module / Course"
+              value={moduleId}
+              onChange={(v) => update({ module_id: v || undefined })}
+              options={moduleFacets}
+              placeholder={optionModulesQ.isLoading ? "Loading…" : "All modules"}
+              className="w-full sm:w-72"
             />
           )}
           <FilterSelect

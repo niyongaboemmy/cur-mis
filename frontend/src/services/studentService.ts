@@ -127,6 +127,8 @@ export interface StudentListParams {
   program?:       string
   /** Catalog program (options.id) the student is assigned to. */
   std_option?:    string | number
+  /** Module/course — students with an active registration in it. */
+  module_id?:     string | number
   /** Day / Evening / Weekend — backend maps this to the legacy `program` column. */
   learning_mode?: string
   /** Campus filter — matches student.campus (campuses.id stored as varchar). */
@@ -618,6 +620,13 @@ export const studentService = {
     document.body.appendChild(a); a.click(); a.remove()
     window.URL.revokeObjectURL(url)
   },
+
+  /** Modules attached to an option — the Module/Course picker's choices. */
+  optionModules: (optionId: number | string) =>
+    api.get<{ id: number; code: string; name: string }[]>(
+      '/students/option-modules',
+      { option_id: optionId },
+    ),
 
   /** Every value the filter panel can offer, each with the number of
    *  students it would yield. Counts are faceted: pass the filters that are

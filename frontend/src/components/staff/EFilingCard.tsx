@@ -1,0 +1,53 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ChevronDown, FileText, FolderOpen } from "lucide-react";
+
+import { E_FILING_FORMS } from "@/data/eFilingForms";
+
+/** E-Filing forms on the account page. Same forms as the sidebar group. */
+export default function EFilingCard() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="card p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <FolderOpen className="w-4 h-4 text-brand" />
+          <div>
+            <h3 className="text-base font-semibold text-ink-900 dark:text-white">E-Filing</h3>
+            <p className="text-[12.5px] text-ink-500">Open the office forms you need.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn-secondary inline-flex items-center gap-2"
+          aria-expanded={open}
+          aria-controls="e-filing-forms"
+          onClick={() => setOpen((v) => !v)}
+        >
+          Call E-Filing
+          <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+
+      {open && (
+        <ul id="e-filing-forms" className="grid gap-3 md:grid-cols-2">
+          {E_FILING_FORMS.map((form) => (
+            <li key={form.slug}>
+              <Link
+                to={`/e-filing/${form.slug}`}
+                className="flex items-center gap-3 rounded-xl border border-ink-200 p-4 hover:border-brand hover:bg-ink-50 dark:hover:bg-white/5"
+              >
+                <FileText className="w-4 h-4 shrink-0 text-brand" />
+                <span className="min-w-0">
+                  <span className="block text-[13px] font-semibold text-ink-900 dark:text-white">{form.label}</span>
+                  <span className="block text-[12px] text-ink-500">{form.sub}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

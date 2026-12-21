@@ -2749,6 +2749,36 @@ class StudentController extends BaseController
     }
 
     /**
+     * GET /api/students/option-modules?option_id=N
+     *
+     * Modules attached to an option (via module_programs), for the list
+     * page's Module/Course picker. Flat and sorted by code — the picker
+     * only needs to choose one module.
+     */
+    public function optionModules(Request $request, Response $response): never
+    {
+        $optionId = (int)($request->query('option_id') ?? 0);
+        if ($optionId <= 0 || !$this->tableExists('module_programs')) {
+            $this->success($response, [], 'Option modules fetched.');
+        }
+
+        $rows = $this->studentModel->db()->fetchAll(
+            "SELECT DISTINCT m.module_id AS id, m.module_code AS code, m.module_name AS name
+             FROM `module_programs` mp
+             JOIN `modules` m ON m.module_id = mp.module_id
+             WHERE mp.option_id = ?
+             ORDER BY m.module_code ASC",
+            [$optionId]
+        );
+
+        $this->success($response, array_map(static fn ($r) => [
+            'id'   => (int)$r['id'],
+            'code' => (string)($r['code'] ?? ''),
+            'name' => (string)($r['name'] ?? ''),
+        ], $rows), 'Option modules fetched.');
+    }
+
+    /**
      * GET /api/students/:id/program-modules/export
      * Stream the curriculum view as a CSV download. Same data as
      * programModules() flattened to one row per (level, module) pair.
@@ -3670,6 +3700,20 @@ class StudentController extends BaseController
             if ($raw === null || $raw === '' || !is_numeric($raw)) continue;
             $clauses[]  = "TIMESTAMPDIFF(YEAR, " . self::dobSql($p) . ", CURDATE()) {$op} ?";
             $bindings[] = (int)$raw;
+        }
+
+        // ── Module / course ──────────────────────────────────────────
+        // Students with an active (not dropped) registration in the module.
+        // COLLATE forces both regnumber columns onto one collation, as the
+        // attendance queries do, so the IN comparison never mixes collations.
+        $moduleId = (int)($request->query('module_id') ?? 0);
+        if ($moduleId > 0 && $this->tableExists('module_registrations')) {
+            $clauses[]  = "{$p}regnumber COLLATE utf8mb4_general_ci IN (
+                SELECT mr.student_regnumber COLLATE utf8mb4_general_ci
+                FROM `module_registrations` mr
+                WHERE mr.module_id = ? AND mr.status <> 'dropped'
+            )";
+            $bindings[] = $moduleId;
         }
 
         foreach ($filterable as $col) {

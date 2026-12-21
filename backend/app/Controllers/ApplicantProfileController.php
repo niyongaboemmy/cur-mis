@@ -799,7 +799,7 @@ class ApplicantProfileController extends BaseController
             $appRow['intake'] ?? ''
         );
         $subject  = 'Application Submitted — Catholic University of Rwanda';
-        $textBody = "Dear {$updateData['first_name']}, your application to the Catholic University of Rwanda has been submitted successfully. Application number: " . ($appRow['application_number'] ?? '') . ". For queries, contact admissions@cur.ac.rw or +250 788 351 906.";
+        $textBody = "Dear {$updateData['first_name']}, your application to the Catholic University of Rwanda has been submitted successfully. Application number: " . ($appRow['application_number'] ?? '') . ". For queries, contact admissions@cur.ac.rw or 250733214677.";
 
         // The callback already sent this confirmation when it auto-submitted;
         // sending it again would tell the applicant twice that they submitted once.
@@ -903,7 +903,7 @@ class ApplicantProfileController extends BaseController
                 (string)($appRow['intake'] ?? '')
             );
             $subject  = 'Application Resubmitted — Catholic University of Rwanda';
-            $textBody = "Dear " . ($appRow['first_name'] ?? 'Applicant') . ", your resubmitted application to the Catholic University of Rwanda has been received. Application number: " . ($appRow['application_number'] ?? '') . ". For queries, contact admissions@cur.ac.rw or +250 788 351 906.";
+            $textBody = "Dear " . ($appRow['first_name'] ?? 'Applicant') . ", your resubmitted application to the Catholic University of Rwanda has been received. Application number: " . ($appRow['application_number'] ?? '') . ". For queries, contact admissions@cur.ac.rw or 250733214677.";
 
             $mailService = new \App\Services\MailService();
             $mailService->send((string)($appRow['email'] ?? ''), $subject, $htmlBody, $textBody);

@@ -28,6 +28,7 @@ import StudentsPage from "@/pages/StudentsPage";
 import StudentDetailsPage from "@/pages/StudentDetailsPage";
 import UserProfilePage from "@/pages/UserProfilePage";
 import StaffProfilePhpPage from "@/pages/StaffProfilePhpPage";
+import EFilingFramePage from "@/pages/EFilingFramePage";
 import DocumentGenerationPage from "@/pages/DocumentGenerationPage";
 import AttendancePage from "@/pages/AttendancePage";
 
@@ -238,6 +239,7 @@ function App() {
               <Route path="/lecturers" element={<LecturerPlacementPage />} />
               <Route path="/my-students" element={<MyStudentsPage />} />
               <Route path="/profile" element={<StaffProfilePhpPage />} />
+              <Route path="/e-filing/:formId" element={<EFilingFramePage />} />
               <Route path="/account" element={<UserProfilePage />} />
               <Route path="/my/service-requests" element={<MyServiceRequestsPage />} />
 

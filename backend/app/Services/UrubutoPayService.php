@@ -1281,7 +1281,7 @@ class UrubutoPayService
                 ),
                 'Dear ' . $app['first_name'] . ', your application to the Catholic University of Rwanda has been '
                     . 'submitted successfully. Application number: ' . ($app['application_number'] ?? '')
-                    . '. For queries, contact admissions@cur.ac.rw or +250 788 351 906.'
+                    . '. For queries, contact admissions@cur.ac.rw or 250733214677.'
             );
 
             NotificationService::pushToPermissionHolders(

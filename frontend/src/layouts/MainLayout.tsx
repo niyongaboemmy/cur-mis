@@ -26,6 +26,7 @@ import {
   Wallet,
   CalendarDays,
   Package,
+  FolderOpen,
   Presentation,
   LifeBuoy,
   type LucideIcon,
@@ -47,6 +48,7 @@ import { useCurrentUser } from "@/hooks/useAuth";
 import { useAcademicScope } from "@/hooks/useAcademicScope";
 import ScopeGate from "@/components/layout/ScopeGate";
 import ModuleRequestGate from "@/components/layout/ModuleRequestGate";
+import RegistrationNoticeModal from "@/components/layout/RegistrationNoticeModal";
 import { useSystemBasics } from "@/hooks/useSystemBasics";
 import { useActivityTracking } from "@/hooks/useActivityTracking";
 
@@ -59,6 +61,7 @@ import {
 } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuthStore } from "@/store/authStore";
+import { E_FILING_FORMS } from "@/data/eFilingForms";
 import { PERMISSIONS, LEAVE_STAGE_PERMISSIONS } from "@/constants/permissions";
 import { isSuperadmin } from "@/utils/permissions";
 
@@ -144,6 +147,17 @@ const NAV_TREE: NavNode[] = [
   { id: "home", label: "Home", icon: Home, to: "/" },
   // Staff profile (account menu target). Students and applicants use their own portal profile.
   { id: "my-profile", label: "My Profile", icon: UserIcon, to: "/profile", hideForRoles: ["student", "applicant"] },
+  // Staff office forms (E-Filing). Students and applicants do not see it.
+  {
+    id: "e-filing",
+    label: "E-Filing",
+    icon: FolderOpen,
+    hideForRoles: ["student", "applicant"],
+    children: E_FILING_FORMS.map((f) => ({
+      to: `/e-filing/${f.slug}`,
+      label: f.label,
+    })),
+  },
   // Admin and Dean / HOD: place lecturers (faculty, department, option).
   { id: "lecturer-placement", label: "Lecturers", icon: UserIcon, to: "/lecturers" },
   {
@@ -358,11 +372,6 @@ const NAV_TREE: NavNode[] = [
         to: "/hr/payroll-system",
         label: "Payroll System",
         permissions: [PERMISSIONS.VIEW_PAYROLL, PERMISSIONS.MANAGE_PAYROLL],
-      },
-      {
-        to: "/hr/appraisals",
-        label: "Appraisals",
-        permissions: [PERMISSIONS.VIEW_APPRAISALS, PERMISSIONS.VIEW_HR_EMPLOYEES],
       },
       {
         to: "/registrar/report",
@@ -1588,6 +1597,7 @@ export default function MainLayout() {
         <ScopeGate scope={academicScope} onSubmitted={refreshScope} />
       )}
       <ModuleRequestGate />
+      {!framed && <RegistrationNoticeModal />}
       {/* Blue banner */}
       <BlueBanner />
 
