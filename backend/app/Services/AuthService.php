@@ -16,6 +16,10 @@ use App\Helpers\EmailTemplateHelper;
 
 class AuthService
 {
+    /** Lifetime of every e-mailed OTP (login, resend, registration, password reset). */
+    private const OTP_TTL_SECONDS = 1200; // 20 minutes
+    private const OTP_TTL_TEXT    = '20 minutes';
+
     private string $jwtSecret;
     private int    $jwtExpiry;
     private MailService $mailService;
@@ -46,13 +50,13 @@ class AuthService
 
         // Generate 6-digit OTP
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $expiresAt = date('Y-m-d H:i:s', time() + 600); // 10 minutes
+        $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS); // 10 minutes
 
         $model->saveOtp($user['id'], $otp, $expiresAt);
 
         // Send OTP via modern email template
-        $htmlBody = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, '10 minutes');
-        $altBody  = "Your verification code is: $otp. It expires in 10 minutes.";
+        $htmlBody = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, self::OTP_TTL_TEXT);
+        $altBody  = "Your verification code is: $otp. It expires in 20 minutes.";
         
         $emailSent = $this->mailService->send($email, 'Verification Code', $htmlBody, $altBody);
 
@@ -97,8 +101,11 @@ class AuthService
         $model = new UserModel();
         $user  = $model->findForOtp($email);
 
-        if (!$user || $user['otp_code'] !== $otp || strtotime($user['otp_expires_at']) < time()) {
-            return ['success' => false, 'message' => 'Invalid or expired verification code.', 'data' => null];
+        if (!$user || $user['otp_code'] !== $otp) {
+            return ['success' => false, 'message' => 'Invalid verification code. Check the digits, or request a new code.', 'data' => null];
+        }
+        if (strtotime($user['otp_expires_at']) < time()) {
+            return ['success' => false, 'message' => 'This verification code has expired. Please request a new one.', 'data' => null];
         }
 
         if (!(int)$user['is_active']) {
@@ -145,11 +152,11 @@ class AuthService
         }
 
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $expiresAt = date('Y-m-d H:i:s', time() + 600);
+        $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS);
 
         $model->saveOtp($user['id'], $otp, $expiresAt);
 
-        $htmlBody = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, '10 minutes');
+        $htmlBody = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, self::OTP_TTL_TEXT);
         $emailSent = $this->mailService->send($email, 'New Verification Code', $htmlBody, $htmlBody);
 
         $debug = filter_var($_ENV['APP_DEBUG'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -306,11 +313,11 @@ class AuthService
 
         // 5. Trigger the OTP flow for email verification
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $expiresAt = date('Y-m-d H:i:s', time() + 600);
+        $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS);
         $userModel->saveOtp($userId, $otp, $expiresAt);
 
-        $htmlBody  = EmailTemplateHelper::otpTemplate($fullName, $otp, '10 minutes');
-        $altBody   = "Your verification code is: $otp. It expires in 10 minutes.";
+        $htmlBody  = EmailTemplateHelper::otpTemplate($fullName, $otp, self::OTP_TTL_TEXT);
+        $altBody   = "Your verification code is: $otp. It expires in 20 minutes.";
         $emailSent = $this->mailService->send($email, 'Verify Your Account', $htmlBody, $altBody);
 
         $debug = filter_var($_ENV['APP_DEBUG'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -410,11 +417,11 @@ class AuthService
 
         // 6. Trigger the OTP flow for email verification (reuse existing login OTP logic)
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $expiresAt = date('Y-m-d H:i:s', time() + 600);
+        $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS);
         $userModel->saveOtp($userId, $otp, $expiresAt);
 
-        $htmlBody  = EmailTemplateHelper::otpTemplate($fullName, $otp, '10 minutes');
-        $altBody   = "Your verification code is: $otp. It expires in 10 minutes.";
+        $htmlBody  = EmailTemplateHelper::otpTemplate($fullName, $otp, self::OTP_TTL_TEXT);
+        $altBody   = "Your verification code is: $otp. It expires in 20 minutes.";
         $emailSent = $this->mailService->send($email, 'Verify Your Account', $htmlBody, $altBody);
 
         $debug = filter_var($_ENV['APP_DEBUG'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -464,12 +471,12 @@ class AuthService
 
         // Use OTP for reset step
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $expiresAt = date('Y-m-d H:i:s', time() + 600); // 10 minutes
+        $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS); // 10 minutes
 
         $model->saveOtp($user['id'], $otp, $expiresAt);
 
-        $htmlBody  = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, '10 minutes');
-        $altBody   = "Your password reset code is: $otp. It expires in 10 minutes.";
+        $htmlBody  = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, self::OTP_TTL_TEXT);
+        $altBody   = "Your password reset code is: $otp. It expires in 20 minutes.";
 
         $emailSent = $this->mailService->send($email, 'Password Reset Code', $htmlBody, $altBody);
 
@@ -509,8 +516,11 @@ class AuthService
         $model = new UserModel();
         $user  = $model->findForOtp($email);
 
-        if (!$user || $user['otp_code'] !== $otp || strtotime($user['otp_expires_at']) < time()) {
-            return ['success' => false, 'message' => 'Invalid or expired reset code.', 'data' => null];
+        if (!$user || $user['otp_code'] !== $otp) {
+            return ['success' => false, 'message' => 'Invalid reset code. Check the digits, or request a new code.', 'data' => null];
+        }
+        if (strtotime($user['otp_expires_at']) < time()) {
+            return ['success' => false, 'message' => 'This reset code has expired. Please request a new one.', 'data' => null];
         }
 
         // Logic valid, clear OTP and generate a temporary reset token for the final step

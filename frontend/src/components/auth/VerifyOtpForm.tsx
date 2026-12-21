@@ -25,6 +25,19 @@ export default function VerifyOtpForm({
   const verifyMutation = useVerifyOtp({ onSuccess });
   const [resendTimer, setResendTimer] = useState(60);
 
+  // The backend gives each login code 20 minutes. The clock starts when this form
+  // mounts (the code was sent at sign-in) and restarts on every resend.
+  const OTP_TTL_MS = 20 * 60 * 1000;
+  const [expiresAt, setExpiresAt] = useState(() => Date.now() + OTP_TTL_MS);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const secondsLeft = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+  const formatCountdown = (s: number) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
   // `devOtp` arrives via router state and is frozen for the life of the page,
   // but a resend rotates the code server-side. Track the live one separately so
   // the banner and the inputs can never show a code the backend has replaced.
@@ -77,6 +90,7 @@ export default function VerifyOtpForm({
     if (email && resendTimer === 0) {
       resendMutation.mutate(email);
       setResendTimer(60);
+      setExpiresAt(Date.now() + OTP_TTL_MS);
     }
   };
 
@@ -99,7 +113,17 @@ export default function VerifyOtpForm({
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
         <div>
-          <label className="label text-center block mb-6">Enter 6-digit code</label>
+          <label className="label text-center block mb-2">Enter 6-digit code</label>
+          <p
+            role="status"
+            className={`text-center text-sm mb-6 ${
+              secondsLeft > 0 ? "text-gray-500 dark:text-gray-400" : "text-red-600 font-medium"
+            }`}
+          >
+            {secondsLeft > 0
+              ? `Code expires in ${formatCountdown(secondsLeft)}`
+              : "This code has expired. Click Resend code to get a new one."}
+          </p>
           <Controller
             control={control}
             name="otp"

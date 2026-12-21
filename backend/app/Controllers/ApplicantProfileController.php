@@ -179,6 +179,13 @@ class ApplicantProfileController extends BaseController
 
         $data = (new UrubutoPayService())->generateApplicationCheckoutUrl($appNumber);
 
+        // Without a merchant code the gateway link has an empty mhcd and the
+        // applicant cannot pay. Say so plainly instead of returning a broken link.
+        if (trim((string)($data['merchant_code'] ?? '')) === '') {
+            error_log('[payment] Urubuto Pay merchant code is not configured: set URUBUTOPAY_MERCHANT_CODE in backend/.env or a merchant_code in api_authorization.');
+            $this->error($response, 'Online payment is temporarily unavailable. Please use the Bank Slip option, or contact the admissions office.', 503);
+        }
+
         // Reflect what has already been paid so the UI can short-circuit polling
         // — and, when the fee was only part-paid, quote the remaining balance.
         $summary                    = (new ApplicationFeeService())->summaryFor($appId, $app);

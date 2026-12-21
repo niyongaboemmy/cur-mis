@@ -148,32 +148,49 @@ class ApplicationDocumentModel extends BaseModel
 
     public function upsertForProfile(int $profileId, int $documentTypeId, array $data, ?int $applicationId = null): string
     {
-        // Try to find existing document of this type for the profile
-        $existing = $this->db->fetchOne(
-            "SELECT id FROM `application_documents` WHERE applicant_profile_id = ? AND document_type_id = ?",
-            [$profileId, $documentTypeId]
-        );
-
-        if ($existing) {
-            $this->update((int)$existing['id'], $data);
-            return (string)$existing['id'];
-        }
-
-        // If no applicationId provided, try the applicant_profile's linked application.
+        // If no applicationId provided, use the applicant_profile's linked application.
         if (!$applicationId) {
             $profile = $this->db->fetchOne(
                 "SELECT application_id FROM `applicant_profiles` WHERE id = ?",
                 [$profileId]
             );
-            $applicationId = (int)($profile['application_id'] ?? 0);
+            $applicationId = (int)($profile['application_id'] ?? 0) ?: null;
         }
 
-        // A student who was never taken through the admissions portal has no
-        // application to attach the document to. `application_documents.application_id`
-        // is nullable (migration 156) precisely so these self-service uploads
-        // (StudentController::meUploadDocument) can still be stored.
+        if ($applicationId) {
+            // Only reuse a row that belongs to this application (or has no application).
+            // A row tied to an older application (e.g. a discarded draft) must not be
+            // overwritten here: the new application would never see the upload, because
+            // the wizard and the track endpoint list documents by application_id.
+            $existing = $this->db->fetchOne(
+                "SELECT id FROM `application_documents`
+                 WHERE applicant_profile_id = ? AND document_type_id = ?
+                   AND (application_id = ? OR application_id IS NULL)
+                 ORDER BY (application_id IS NULL), id DESC
+                 LIMIT 1",
+                [$profileId, $documentTypeId, $applicationId]
+            );
+            $data['application_id'] = $applicationId;
+        } else {
+            // No application known (e.g. self-service student uploads, see
+            // StudentController::meUploadDocument): reuse any row of this type and
+            // leave its application link untouched.
+            $existing = $this->db->fetchOne(
+                "SELECT id FROM `application_documents` WHERE applicant_profile_id = ? AND document_type_id = ?",
+                [$profileId, $documentTypeId]
+            );
+            $data['application_id'] = null;
+        }
+
+        if ($existing) {
+            if (!$applicationId) {
+                unset($data['application_id']);
+            }
+            $this->update((int)$existing['id'], $data);
+            return (string)$existing['id'];
+        }
+
         $data['applicant_profile_id'] = $profileId;
-        $data['application_id']       = $applicationId ?: null;
         $data['document_type_id']     = $documentTypeId;
         return $this->create($data);
     }

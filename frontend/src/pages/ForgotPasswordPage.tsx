@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -57,6 +57,21 @@ export default function ForgotPasswordPage() {
 
   const [devOtp, setDevOtp] = useState<string | undefined>();
 
+  // The backend gives each reset code 20 minutes. Track it here so the
+  // applicant can see how long is left instead of finding out only on submit.
+  const OTP_TTL_MS = 20 * 60 * 1000;
+  const [otpExpiresAt, setOtpExpiresAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (step !== "otp") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+  const secondsLeft =
+    otpExpiresAt === null ? null : Math.max(0, Math.ceil((otpExpiresAt - now) / 1000));
+  const formatCountdown = (s: number) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
   const forgotMutation = useForgotPassword();
   const verifyMutation = useVerifyResetOtp();
   const resetMutation = useResetPassword();
@@ -74,6 +89,7 @@ export default function ForgotPasswordPage() {
       if (res.success) {
         setEmail(data.email);
         setDevOtp((res as any).data?.dev_otp);
+        setOtpExpiresAt(Date.now() + OTP_TTL_MS);
         setStep("otp");
       }
     } catch (e) {
@@ -273,6 +289,19 @@ export default function ForgotPasswordPage() {
                   )}
                 />
 
+                {secondsLeft !== null && (
+                  <p
+                    role="status"
+                    className={`mt-4 text-center text-sm ${
+                      secondsLeft > 0 ? "text-gray-500" : "text-red-600 font-medium"
+                    }`}
+                  >
+                    {secondsLeft > 0
+                      ? `Code expires in ${formatCountdown(secondsLeft)}`
+                      : "This code has expired. Click Resend to get a new one."}
+                  </p>
+                )}
+
                 <AnimatePresence>
                   {devOtp && (
                     <motion.p
@@ -308,7 +337,15 @@ export default function ForgotPasswordPage() {
                 <button
                   type="button"
                   disabled={forgotMutation.isPending}
-                  onClick={() => forgotMutation.mutate({ email })}
+                  onClick={() =>
+                    forgotMutation.mutate(
+                      { email },
+                      { onSuccess: (res: any) => {
+                          setDevOtp(res?.data?.dev_otp);
+                          setOtpExpiresAt(Date.now() + OTP_TTL_MS);
+                        } },
+                    )
+                  }
                   className="text-sm text-gray-500 hover:text-primary-600 transition-colors disabled:opacity-50"
                 >
                   {forgotMutation.isPending

@@ -2013,9 +2013,20 @@ function PaymentStep({
               these are pre-filled; if not, tap to copy. The amount is fixed. */}
           <div className="rounded-lg border border-ink-100 dark:border-ink-800 bg-ink-50/60 dark:bg-ink-900/40 divide-y divide-ink-100 dark:divide-ink-800">
             <PayDetailRow label="Amount" value={`${formatFee} RWF`} hint="Fixed — cannot be changed" />
-            <PayDetailRow label="Merchant code" value={checkout?.merchant_code ?? '…'} onCopy={() => copy('Merchant code', checkout?.merchant_code)} />
-            <PayDetailRow label="Payer code" value={checkout?.payer_code ?? '…'} hint="Your application number" onCopy={() => copy('Payer code', checkout?.payer_code)} />
+            <PayDetailRow label="Merchant code" value={checkout?.merchant_code || (checkoutQuery.isError ? '—' : '…')} onCopy={() => copy('Merchant code', checkout?.merchant_code)} />
+            <PayDetailRow label="Payer code" value={checkout?.payer_code || (checkoutQuery.isError ? '—' : '…')} hint="Your application number" onCopy={() => copy('Payer code', checkout?.payer_code)} />
           </div>
+
+          {checkoutQuery.isError && (
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/10 dark:border-red-900/40 px-4 py-3">
+              <p className="text-[12.5px] text-red-700 dark:text-red-300">
+                {(checkoutQuery.error as any)?.response?.data?.message ?? 'Payment details could not be loaded.'}
+              </p>
+              <button type="button" onClick={() => checkoutQuery.refetch()} className="shrink-0 text-[12.5px] font-semibold text-red-700 dark:text-red-300 hover:underline">
+                Retry
+              </button>
+            </div>
+          )}
 
           {checkout?.merchant_codes?.slice(1, 2).map((merchantCode) => (
             <div key={merchantCode} className="rounded-lg border border-ink-100 dark:border-ink-800 bg-ink-50/60 dark:bg-ink-900/40">
@@ -2048,7 +2059,7 @@ function PaymentStep({
             <button
               type="button"
               onClick={payNow}
-              disabled={checkoutQuery.isLoading || !confirmAccurate}
+              disabled={checkoutQuery.isLoading || checkoutQuery.isError || !checkout?.checkout_url || !confirmAccurate}
               className="btn-secondary w-full sm:w-auto"
               title={!confirmAccurate ? 'Tick the confirmation above first' : undefined}
             >
