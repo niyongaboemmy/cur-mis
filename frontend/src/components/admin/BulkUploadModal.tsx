@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   X, Upload, Download, FileSpreadsheet, AlertCircle, CheckCircle2,
   Loader2, ArrowLeft, ArrowRight, Search, Pencil, Plus, RefreshCw,
@@ -41,13 +41,15 @@ interface Props {
   onUpload:   (file: File, patches: BulkPatchedRow[]) => Promise<{ data: BulkUploadResult | null }>
   /** Called after a successful commit (e.g. to refetch the list). */
   onSuccess?: () => void
+  /** Optional extra controls shown in step 1 (e.g. registration-number options). */
+  extraOptions?: ReactNode
 }
 
 type Step = 'pick' | 'preview' | 'done'
 
 export default function BulkUploadModal({
   open, onClose, title, description, templateUrl,
-  requiredFields, fieldLabels, onValidate, onUpload, onSuccess,
+  requiredFields, fieldLabels, onValidate, onUpload, onSuccess, extraOptions,
 }: Props) {
   const [step, setStep] = useState<Step>('pick')
   const [file, setFile] = useState<File | null>(null)
@@ -236,6 +238,8 @@ export default function BulkUploadModal({
                     </div>
                   </div>
                 </div>
+
+                {extraOptions}
 
                 <div>
                   <label className="block text-[12px] uppercase tracking-wide text-ink-500 font-bold mb-2">

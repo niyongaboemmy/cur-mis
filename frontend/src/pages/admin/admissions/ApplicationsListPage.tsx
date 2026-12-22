@@ -16,6 +16,9 @@ import ModalPortal from '@/components/ui/ModalPortal'
 import ApplicationsDashboard from './ApplicationsDashboard'
 import { useAuthStore } from '@/store/authStore'
 import SharedBulkUploadModal from '@/components/admin/BulkUploadModal'
+import RegNumberOptions, {
+  DEFAULT_REG_OPTIONS, regOptionsToForm, type RegNumberOptionsValue,
+} from '@/components/admin/RegNumberOptions'
 import DateRangeFilter, { type DateRangeValue } from '@/components/ui/DateRangeFilter'
 import ApplicationEditModal from '@/components/admin/ApplicationEditModal'
 import OldMISModal from '@/components/admission/OldMISModal'
@@ -101,6 +104,7 @@ export default function ApplicationsListPage() {
   const [showHidden, setShowHidden]       = useState(false)
   // Task 1.12 — bulk upload modal state.
   const [showBulkUpload, setShowBulkUpload] = useState(false)
+  const [bulkRegOpts, setBulkRegOpts] = useState<RegNumberOptionsValue>(DEFAULT_REG_OPTIONS)
   // Bank Slip management modal state
   const [showBankSlipModal, setShowBankSlipModal] = useState(false)
   // Old MIS modal state
@@ -742,11 +746,13 @@ export default function ApplicationsListPage() {
           sponsor_name: 'Sponsor name',
           is_credit_transfer: 'Credit transfer? (0/1)',
           credit_transfer_from: 'Credit transfer from',
+          regnumber: 'Registration number',
         }}
-        onValidate={(file) => applicationAdminService.bulkValidate(file)}
+        extraOptions={<RegNumberOptions value={bulkRegOpts} onChange={setBulkRegOpts} />}
+        onValidate={(file) => applicationAdminService.bulkValidate(file, regOptionsToForm(bulkRegOpts))}
         onUpload={(file, patches) =>
           applicationAdminService
-            .bulkUpload(file, patches)
+            .bulkUpload(file, patches, regOptionsToForm(bulkRegOpts))
             .then((r) => ({ data: { inserted: r.data?.inserted ?? 0, errors: r.data?.errors ?? [] } }))
         }
         onSuccess={() => {

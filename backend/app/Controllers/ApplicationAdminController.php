@@ -15,6 +15,7 @@ use App\Services\ApplicationService;
 use App\Services\SystemLogService;
 use App\Services\AuthService;
 use App\Helpers\ValidationHelper;
+use App\Helpers\RegNumberHelper;
 
 class ApplicationAdminController extends BaseController
 {
@@ -631,7 +632,7 @@ class ApplicationAdminController extends BaseController
             'nationality','national_id','intake','department','program',
             'campus','mode_of_study','level','prev_school','prev_qualification',
             'prev_grade','combination','graduation_year','sponsorship','sponsor_name',
-            'is_credit_transfer','credit_transfer_from',
+            'is_credit_transfer','credit_transfer_from','regnumber',
         ];
         $exampleMap = [
             'first_name'           => 'John',
@@ -657,6 +658,7 @@ class ApplicationAdminController extends BaseController
             'sponsor_name'         => '',
             'is_credit_transfer'   => '0',
             'credit_transfer_from' => '',
+            'regnumber'            => '1CUR26AK014316',
         ];
         $example = array_map(fn($h) => $exampleMap[$h] ?? '', $headers);
 
@@ -753,6 +755,159 @@ class ApplicationAdminController extends BaseController
     }
 
     /**
+     * Registration-number options for a bulk import, read from the form.
+     *   auto   – default: applications are created and numbers are issued at enrollment.
+     *   range  – the numbers prefix+start..end are given to the CSV rows in order.
+     *   manual – each row's `regnumber` column is used as typed.
+     * The registration modes write straight to the student register, so every
+     * number is checked against `student.regnumber` before a row is accepted.
+     */
+    private function bulkRegOptions(Request $request, Response $response): array
+    {
+        $body = $request->body();
+        $mode = strtolower(trim((string)($body['reg_mode'] ?? 'auto')));
+        if (!in_array($mode, ['auto', 'range', 'manual'], true)) {
+            $this->error($response, 'Unknown registration number mode.', 422);
+        }
+        $opts = ['mode' => $mode, 'list' => []];
+        if ($mode !== 'range') {
+            return $opts;
+        }
+
+        $prefix = strtoupper(trim((string)($body['reg_prefix'] ?? '')));
+        $start  = trim((string)($body['reg_start'] ?? ''));
+        $end    = trim((string)($body['reg_end'] ?? ''));
+
+        if (!preg_match('/^\d[A-Z]{3}\d{2}[A-Z]{2}$/', $prefix)) {
+            $this->error($response, 'The range prefix must look like 1CUR26AK (level, institution, year, initials).', 422);
+        }
+        if (!ctype_digit($start) || !ctype_digit($end)) {
+            $this->error($response, 'The range start and end must be numbers.', 422);
+        }
+        $width = strlen($start);
+        if ($width < 4 || $width > 6 || strlen($end) !== $width) {
+            $this->error($response, 'The range start and end must have the same number of digits (4 to 6).', 422);
+        }
+        $from = (int)$start;
+        $to   = (int)$end;
+        if ($to < $from) {
+            $this->error($response, 'The range end must be greater than or equal to the start.', 422);
+        }
+        if ($to - $from + 1 > 5000) {
+            $this->error($response, 'A range can hold at most 5,000 registration numbers.', 422);
+        }
+        for ($n = $from; $n <= $to; $n++) {
+            $opts['list'][] = $prefix . str_pad((string)$n, $width, '0', STR_PAD_LEFT);
+        }
+        if (RegNumberHelper::tryParse($opts['list'][0]) === null) {
+            $this->error($response, "The range does not form valid registration numbers (first one: {$opts['list'][0]}).", 422);
+        }
+        return $opts;
+    }
+
+    /** Registration number for the Nth data row under the chosen mode, or null. */
+    private function bulkRegNumberForRow(array $regOpts, int $dataIdx, array $assoc): ?string
+    {
+        if ($regOpts['mode'] === 'range') {
+            return $regOpts['list'][$dataIdx] ?? null;
+        }
+        $v = strtoupper(trim((string)($assoc['regnumber'] ?? '')));
+        return $v === '' ? null : $v;
+    }
+
+    /** True when a student record already holds this registration number (case-insensitive). */
+    private function regNumberTaken(string $reg): bool
+    {
+        return (bool)$this->appModel->db()->fetchOne(
+            "SELECT id FROM `student` WHERE regnumber = ? LIMIT 1",
+            [$reg]
+        );
+    }
+
+    /**
+     * Student-register row for a row imported with a registration number.
+     * Mirrors the columns ApplicationService::enroll writes, taken from the CSV
+     * row and the resolved department / programme / campus / level.
+     */
+    private function studentPayloadFromRow(array $a, string $reg, int $deptId, ?int $programId, ?int $campusId, ?int $levelId): array
+    {
+        $db   = $this->appModel->db();
+        $dept = $db->fetchOne("SELECT dep_name, fac_id FROM `departements` WHERE dep_id = ? LIMIT 1", [$deptId]);
+        $fac  = $dept ? $db->fetchOne("SELECT fac_name FROM `faculty` WHERE fac_id = ? LIMIT 1", [(int)$dept['fac_id']]) : null;
+        $prog = $programId ? $db->fetchOne("SELECT name FROM `options` WHERE id = ? LIMIT 1", [$programId]) : null;
+
+        $year     = $this->service->getActiveAcademicYear();
+        $accYear  = trim((string)($year['label'] ?? '')) !== '' ? str_replace('/', '-', (string)$year['label']) : '-';
+
+        return [
+            'regnumber'          => $reg,
+            'fname'              => (string)$a['first_name'],
+            'lname'              => (string)$a['last_name'],
+            'email'              => strtolower((string)$a['email']),
+            'phone'              => (string)($a['phone'] ?? ''),
+            'gender'             => (string)($a['gender'] ?? ''),
+            'birthdate'          => (string)($a['birthdate'] ?? '') ?: null,
+            'nationality'        => (string)($a['nationality'] ?? '') ?: 'Rwandan',
+            'faculty'            => (string)($fac['fac_name'] ?? ''),
+            'department'         => (string)($dept['dep_name'] ?? ''),
+            'program'            => (string)($prog['name'] ?? $dept['dep_name'] ?? ''),
+            'std_option'         => $programId ? (string)$programId : null,
+            'campus'             => $campusId ? (string)$campusId : null,
+            'combination'        => (string)($a['combination'] ?? ''),
+            'last_school'        => (string)($a['prev_school'] ?? ''),
+            'sponsor'            => (string)($a['sponsorship'] ?? 'self'),
+            'current_level'      => $levelId ? (string)$levelId : '',
+            'programme_level'    => 'undergraduate',
+            'programme_category' => 'undergraduate',
+            'registration_date'  => date('Y-m-d'),
+            'student_state'      => 'active',
+            'intake'             => (string)$a['intake'],
+            'acc_year'           => $accYear,
+            'index_number'       => (string)($a['national_id'] ?? '') ?: null,
+        ];
+    }
+
+    /** Application row for a registration-number import, with the status the caller sets. */
+    private function applicationPayloadFromRow(array $a, int $deptId, ?int $programId, ?int $campusId, ?int $levelId, int $yearId, string $status): array
+    {
+        $payload = [
+            'application_number'   => $this->service->generateApplicationNumber(),
+            'academic_year_id'     => $yearId,
+            'faculty_id'           => null, // resolved via department below
+            'department_id'        => $deptId,
+            'intake'               => (string)$a['intake'],
+            'first_name'           => (string)$a['first_name'],
+            'last_name'            => (string)$a['last_name'],
+            'email'                => strtolower((string)$a['email']),
+            'phone'                => (string)($a['phone'] ?? ''),
+            'gender'               => (string)($a['gender'] ?? ''),
+            'birthdate'            => (string)($a['birthdate'] ?? '') ?: null,
+            'nationality'          => (string)($a['nationality'] ?? '') ?: 'Rwandan',
+            'national_id'          => (string)($a['national_id'] ?? '') ?: null,
+            'program_id'           => $programId,
+            'campus_id'            => $campusId,
+            'mode_of_study'        => (string)($a['mode_of_study'] ?? '') ?: null,
+            'level_id'             => $levelId,
+            'prev_school'          => (string)($a['prev_school'] ?? ''),
+            'prev_qualification'   => (string)($a['prev_qualification'] ?? ''),
+            'prev_grade'           => (string)($a['prev_grade'] ?? ''),
+            'combination'          => (string)($a['combination'] ?? '') ?: null,
+            'graduation_year'      => isset($a['graduation_year']) && $a['graduation_year'] !== '' ? (int)$a['graduation_year'] : null,
+            'sponsorship'          => (string)($a['sponsorship'] ?? 'self'),
+            'sponsor_name'         => (string)($a['sponsor_name'] ?? '') ?: null,
+            'is_credit_transfer'   => !empty($a['is_credit_transfer']) ? 1 : 0,
+            'credit_transfer_from' => (string)($a['credit_transfer_from'] ?? '') ?: null,
+            'status'               => $status,
+            'submitted_at'         => date('Y-m-d H:i:s'),
+        ];
+        $dept = $this->appModel->db()->fetchOne("SELECT fac_id FROM `departements` WHERE dep_id = ? LIMIT 1", [$deptId]);
+        if ($dept) {
+            $payload['faculty_id'] = (int)$dept['fac_id'];
+        }
+        return $payload;
+    }
+
+    /**
      * POST /api/admin/applications/bulk-validate
      * Dry-run preview of a bulk applicant CSV. Same parsing rules as
      * bulkUpload, but commits nothing — used by the import modal to
@@ -781,6 +936,9 @@ class ApplicationAdminController extends BaseController
         $result   = [];
         $tally    = ['total' => 0, 'valid' => 0, 'with_errors' => 0, 'to_create' => 0, 'duplicates' => 0];
         $rowNo    = 1;
+        $regOpts  = $this->bulkRegOptions($request, $response);
+        $seenRegs = [];
+        $dataIdx  = -1;
 
         while (($row = fgetcsv($handle)) !== false) {
             $rowNo++;
@@ -796,6 +954,7 @@ class ApplicationAdminController extends BaseController
             if (!isset($assoc['campus'])     && isset($assoc['campus_id']))     $assoc['campus']     = $assoc['campus_id'];
             if (!isset($assoc['level'])      && isset($assoc['level_id']))      $assoc['level']      = $assoc['level_id'];
             $tally['total']++;
+            $dataIdx++;
 
             $errors = [];
             foreach ($required as $r) {
@@ -829,6 +988,24 @@ class ApplicationAdminController extends BaseController
             }
 
             $action = 'create';
+            if ($regOpts['mode'] !== 'auto') {
+                $reg = $this->bulkRegNumberForRow($regOpts, $dataIdx, $assoc);
+                if ($reg === null) {
+                    $errors[] = ['field' => 'regnumber', 'message' => $regOpts['mode'] === 'range'
+                        ? 'No registration number is left in the range for this row.'
+                        : 'Registration number is missing.'];
+                } elseif (RegNumberHelper::tryParse($reg) === null) {
+                    $errors[] = ['field' => 'regnumber', 'message' => "Invalid registration number '{$reg}'."];
+                } elseif (isset($seenRegs[$reg]) || $this->regNumberTaken($reg)) {
+                    $action = 'duplicate';
+                    $errors[] = ['field' => 'regnumber', 'message' => "Registration number {$reg} already exists."];
+                } else {
+                    $seenRegs[$reg] = true;
+                }
+                if ($reg !== null) {
+                    $assoc['regnumber'] = $reg;
+                }
+            }
             if (empty($errors) && $yearId > 0 && $deptId
                 && ($assoc['email'] ?? '') !== ''
                 && ($assoc['intake'] ?? '') !== ''
@@ -883,6 +1060,7 @@ class ApplicationAdminController extends BaseController
         }
         $authUser = (array) $request->param('_auth_user');
         $actorId  = (int)($authUser['id'] ?? 0);
+        $regOpts  = $this->bulkRegOptions($request, $response);
 
         // Merge user-supplied patches from the preview UI (per-row fixes).
         $patches = [];
@@ -913,6 +1091,8 @@ class ApplicationAdminController extends BaseController
 
         $required = ['first_name','last_name','email','intake','department'];
         $results  = ['inserted' => 0, 'errors' => []];
+        $seenRegs = [];
+        $dataIdx  = -1;
         $rowNo    = 1; // header is row 1
         $db       = $this->appModel->db();
 
@@ -923,6 +1103,7 @@ class ApplicationAdminController extends BaseController
                 if (empty(array_filter($row, fn($v) => trim((string)$v) !== ''))) {
                     continue; // skip blank rows
                 }
+                $dataIdx++;
                 $assoc = [];
                 foreach ($headers as $i => $h) {
                     $assoc[trim((string)$h)] = isset($row[$i]) ? $this->unwrapExcelText((string)$row[$i]) : '';
@@ -971,6 +1152,65 @@ class ApplicationAdminController extends BaseController
                 if (($assoc['level'] ?? '') !== '') {
                     $levelId = $this->resolveLevelByIdOrName((string)$assoc['level']);
                 }
+                // Registration-number import: write the student record directly
+                // under the given number, which must not already exist.
+                if ($regOpts['mode'] !== 'auto') {
+                    $reg = $this->bulkRegNumberForRow($regOpts, $dataIdx, $assoc);
+                    if ($reg === null) {
+                        $results['errors'][] = ['row' => $rowNo, 'message' => $regOpts['mode'] === 'range'
+                            ? 'No registration number is left in the range for this row.'
+                            : 'Registration number is missing.'];
+                        continue;
+                    }
+                    if (RegNumberHelper::tryParse($reg) === null) {
+                        $results['errors'][] = ['row' => $rowNo, 'message' => "Invalid registration number '{$reg}'."];
+                        continue;
+                    }
+                    if (isset($seenRegs[$reg]) || $this->regNumberTaken($reg)) {
+                        $results['errors'][] = ['row' => $rowNo, 'message' => "Registration number {$reg} already exists."];
+                        continue;
+                    }
+                    $seenRegs[$reg] = true;
+                    // Same duplicate guard as automatic mode.
+                    if ($this->appModel->existsActiveForDeptIntake(
+                        (string)$assoc['email'],
+                        $deptId,
+                        (string)$assoc['intake'],
+                        (int)($this->service->getActiveAcademicYear()['id'] ?? 0)
+                    )) {
+                        $results['errors'][] = ['row' => $rowNo, 'message' => "Duplicate active application for {$assoc['email']}."];
+                        continue;
+                    }
+
+                    // An enrolled application and its student record, or neither:
+                    // the savepoint undoes a half-written row if either insert fails.
+                    $pdo = $db->getPdo();
+                    try {
+                        $pdo->exec('SAVEPOINT bulk_reg_row');
+                        $year  = $this->service->getActiveAcademicYear();
+                        $appId = (int)$this->appModel->create(
+                            $this->applicationPayloadFromRow($assoc, $deptId, $programId, $campusId, $levelId, (int)$year['id'], 'enrolled')
+                        );
+                        (new \App\Models\StudentModel())->create(
+                            $this->studentPayloadFromRow($assoc, $reg, $deptId, $programId, $campusId, $levelId)
+                        );
+                        $db->execute(
+                            "UPDATE `student_applications` SET enrolled_student_id = ?, status = 'enrolled', updated_at = NOW() WHERE id = ?",
+                            [$reg, $appId]
+                        );
+                        $this->service->logStatusChange(
+                            $appId, null, 'enrolled', $actorId, 'admin',
+                            "Imported with registration number {$reg}."
+                        );
+                        $pdo->exec('RELEASE SAVEPOINT bulk_reg_row');
+                        $results['inserted']++;
+                    } catch (\Throwable $e) {
+                        $pdo->exec('ROLLBACK TO SAVEPOINT bulk_reg_row');
+                        $results['errors'][] = ['row' => $rowNo, 'message' => $e->getMessage()];
+                    }
+                    continue;
+                }
+
                 // Duplicate by email + intake + department guard.
                 if ($this->appModel->existsActiveForDeptIntake(
                     (string)$assoc['email'],

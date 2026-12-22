@@ -353,21 +353,27 @@ export const applicationAdminService = {
   /** Dry-run preview — parses the CSV server-side and returns per-row
    *  validation (missing required fields, duplicates, invalid values)
    *  so the modal can surface a preview before committing. */
-  bulkValidate: (file: File) => {
+  bulkValidate: (file: File, regOptions?: Record<string, string>) => {
     const form = new FormData();
     form.append('file', file);
+    Object.entries(regOptions ?? {}).forEach(([k, v]) => form.append(k, v));
     return api.upload<import('./studentService').BulkValidateResponse>(
       `/admin/applications/bulk-validate`,
       form,
     );
   },
 
-  bulkUpload: (file: File, patchedRows?: import('./studentService').BulkPatchedRow[]) => {
+  bulkUpload: (
+    file: File,
+    patchedRows?: import('./studentService').BulkPatchedRow[],
+    regOptions?: Record<string, string>,
+  ) => {
     const form = new FormData();
     form.append('file', file);
     if (patchedRows && patchedRows.length > 0) {
       form.append('patched_rows', JSON.stringify(patchedRows));
     }
+    Object.entries(regOptions ?? {}).forEach(([k, v]) => form.append(k, v));
     return api.upload<{
       inserted: number;
       errors: Array<{ row: number; message: string }>;
