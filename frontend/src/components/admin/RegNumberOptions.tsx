@@ -19,7 +19,8 @@ export const DEFAULT_REG_OPTIONS: RegNumberOptionsValue = {
   mode: 'auto', prefix: '', start: '', end: '',
 }
 
-/** Form fields the import endpoints read. Auto mode sends only its mode. */
+/** Form fields the import endpoints read. Automatic mode sends nothing extra,
+ *  so the request is identical to the one the import sent before this option existed. */
 export function regOptionsToForm(v: RegNumberOptionsValue): Record<string, string> {
   if (v.mode === 'range') {
     return {
@@ -29,7 +30,10 @@ export function regOptionsToForm(v: RegNumberOptionsValue): Record<string, strin
       reg_end:    v.end.trim(),
     }
   }
-  return { reg_mode: v.mode }
+  if (v.mode === 'manual') {
+    return { reg_mode: 'manual' }
+  }
+  return {}
 }
 
 /** Range size and first/last numbers, or null while the inputs are incomplete. */
@@ -138,7 +142,7 @@ export default function RegNumberOptions({ value, onChange }: Props) {
 
       {value.mode === 'manual' && (
         <p className="text-[12px] text-ink-600 dark:text-ink-300">
-          Use the <span className="font-mono">regnumber</span> column of the template, for example
+          Add a <span className="font-mono">regnumber</span> column to your CSV, for example
           <span className="font-mono"> 1CUR26AK014316</span>. Each number must be new.
         </p>
       )}

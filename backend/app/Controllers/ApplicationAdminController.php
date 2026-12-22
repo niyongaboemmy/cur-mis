@@ -632,7 +632,7 @@ class ApplicationAdminController extends BaseController
             'nationality','national_id','intake','department','program',
             'campus','mode_of_study','level','prev_school','prev_qualification',
             'prev_grade','combination','graduation_year','sponsorship','sponsor_name',
-            'is_credit_transfer','credit_transfer_from','regnumber',
+            'is_credit_transfer','credit_transfer_from',
         ];
         $exampleMap = [
             'first_name'           => 'John',
@@ -658,7 +658,6 @@ class ApplicationAdminController extends BaseController
             'sponsor_name'         => '',
             'is_credit_transfer'   => '0',
             'credit_transfer_from' => '',
-            'regnumber'            => '1CUR26AK014316',
         ];
         $example = array_map(fn($h) => $exampleMap[$h] ?? '', $headers);
 
