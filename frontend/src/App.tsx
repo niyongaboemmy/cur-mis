@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import { useEffect, Suspense } from "react";
 import MainLayout from "@/layouts/MainLayout";
 import ProtectedRoute from "@/components/layout/ProtectedRoute";
@@ -189,6 +189,13 @@ import BudgetExecutionPage from "@/pages/finance/BudgetExecutionPage";
 import BudgetPlanPage from "@/pages/finance/BudgetPlanPage";
 import PostgraduateInternationalFeesPage from "@/pages/finance/PostgraduateInternationalFeesPage";
 import StudentDirectoryPage from "@/pages/finance/StudentDirectoryPage";
+
+// Old admin application links (e.g. /admin/applications/123, printed by the
+// seed scripts) predate the Admissions hub. Forward them to the real pages.
+function LegacyApplicationRedirect() {
+  const { id } = useParams();
+  return <Navigate to={id ? `/admin/admissions/applications/${id}` : "/admin/admissions/applications"} replace />;
+}
 
 function App() {
   const initTheme = useThemeStore((state) => state.initTheme);
@@ -737,6 +744,8 @@ function App() {
                   />
                 }
               >
+                <Route path="/admin/applications" element={<Navigate to="/admin/admissions/applications" replace />} />
+                <Route path="/admin/applications/:id" element={<LegacyApplicationRedirect />} />
                 <Route path="/admin/admissions" element={<AdmissionsHub />}>
                   <Route index element={<ApplicationsListPage />} />
                   <Route

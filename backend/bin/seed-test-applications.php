@@ -200,7 +200,7 @@ try {
     echo "   Created: {$app['created_at']}\n\n";
 
     echo "🔗 Access the application at:\n";
-    echo "   https://cur.ac.rw/umis/admin/applications/{$applicationId}\n\n";
+    echo "   https://cur.ac.rw/umis/admin/admissions/applications/{$applicationId}\n\n";
 
     echo "✨ You can now:\n";
     echo "   • Click the Edit button (pencil icon) to modify the application\n";

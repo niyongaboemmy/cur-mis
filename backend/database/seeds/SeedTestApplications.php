@@ -169,7 +169,7 @@ class SeedTestApplications
             echo "   Mode of Study: 1 (Day)\n";
             echo "   Level ID: {$levelId}\n\n";
             echo "You can now edit this application at:\n";
-            echo "   https://cur.ac.rw/umis/admin/applications/{$applicationId}\n";
+            echo "   https://cur.ac.rw/umis/admin/admissions/applications/{$applicationId}\n";
 
         } catch (\Exception $e) {
             echo "❌ Error seeding test applications: {$e->getMessage()}\n";

@@ -90,9 +90,11 @@ After seeding, a test application will be created with:
 
 Once seeded, access it in the admin panel:
 
-**URL:** `https://cur.ac.rw/umis/admin/applications/{APPLICATION_ID}`
+**URL:** `https://cur.ac.rw/umis/admin/admissions/applications/{APPLICATION_ID}`
 
-Example: `https://cur.ac.rw/umis/admin/applications/123`
+Example: `https://cur.ac.rw/umis/admin/admissions/applications/123`
+
+(The old `/umis/admin/applications/{id}` form also works now: it redirects to the correct page.)
 
 ### What You Can Test
 
