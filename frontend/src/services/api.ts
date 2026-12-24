@@ -30,6 +30,9 @@ apiClient.interceptors.request.use(
     const token = useAuthStore.getState().token
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
+      // Some hosts strip Authorization before PHP sees it; the backend also
+      // reads this header (see Request::bearerToken), so auth survives that.
+      config.headers['X-Auth-Token'] = `Bearer ${token}`
     }
 
     // Mirror the globally-selected academic context (topnav year/term

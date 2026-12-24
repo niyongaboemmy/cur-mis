@@ -44,6 +44,7 @@ export const systemDocumentService = {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${localStorage.getItem('cur-mis-auth') ? JSON.parse(localStorage.getItem('cur-mis-auth') || '{}').token : ''}`,
+        'X-Auth-Token': `Bearer ${localStorage.getItem('cur-mis-auth') ? JSON.parse(localStorage.getItem('cur-mis-auth') || '{}').token : ''}`,
       },
     })
 
@@ -70,6 +71,7 @@ export const systemDocumentService = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${localStorage.getItem('cur-mis-auth') ? JSON.parse(localStorage.getItem('cur-mis-auth') || '{}').token : ''}`,
+        'X-Auth-Token': `Bearer ${localStorage.getItem('cur-mis-auth') ? JSON.parse(localStorage.getItem('cur-mis-auth') || '{}').token : ''}`,
       },
       body: formData,
     })
@@ -91,6 +93,7 @@ export const systemDocumentService = {
       method: 'DELETE',
       headers: {
         Authorization: `Bearer ${localStorage.getItem('cur-mis-auth') ? JSON.parse(localStorage.getItem('cur-mis-auth') || '{}').token : ''}`,
+        'X-Auth-Token': `Bearer ${localStorage.getItem('cur-mis-auth') ? JSON.parse(localStorage.getItem('cur-mis-auth') || '{}').token : ''}`,
       },
     })
 

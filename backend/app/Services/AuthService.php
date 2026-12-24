@@ -20,6 +20,11 @@ class AuthService
     private const OTP_TTL_SECONDS = 1200; // 20 minutes
     private const OTP_TTL_TEXT    = '20 minutes';
 
+    /** Wrong codes allowed against one OTP before it is burned. */
+    private const OTP_MAX_ATTEMPTS = 5;
+    /** How long verification and issuing stay blocked after the limit is hit. */
+    private const OTP_LOCKOUT_SECONDS = 900; // 15 minutes
+
     private string $jwtSecret;
     private int    $jwtExpiry;
     private MailService $mailService;
@@ -48,11 +53,17 @@ class AuthService
             return ['success' => false, 'message' => 'Your account is currently disabled. Please contact the administrator.', 'data' => null];
         }
 
+        // Password is correct. A locked account gets no new code until the lock expires.
+        if (($until = $model->activeOtpLockUntil($user)) !== null) {
+            return ['success' => false, 'message' => self::lockMessage($until), 'data' => null];
+        }
+
         // Generate 6-digit OTP
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS); // 10 minutes
+        $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS); // 20 minutes
 
-        $model->saveOtp($user['id'], $otp, $expiresAt);
+        // Only a password-verified login starts a fresh attempt counter.
+        $model->saveOtp($user['id'], $otp, $expiresAt, true);
 
         // Send OTP via modern email template
         $htmlBody = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, self::OTP_TTL_TEXT);
@@ -101,18 +112,17 @@ class AuthService
         $model = new UserModel();
         $user  = $model->findForOtp($email);
 
-        if (!$user || $user['otp_code'] !== $otp) {
-            return ['success' => false, 'message' => 'Invalid verification code. Check the digits, or request a new code.', 'data' => null];
-        }
-        if (strtotime($user['otp_expires_at']) < time()) {
-            return ['success' => false, 'message' => 'This verification code has expired. Please request a new one.', 'data' => null];
+        if ($failure = $this->checkOtp($model, $user, $otp, 'OTP')) {
+            return $failure;
         }
 
         if (!(int)$user['is_active']) {
             return ['success' => false, 'message' => 'This account is disabled.', 'data' => null];
         }
 
-        // OTP is valid, clear it
+        // OTP is valid: consume it so it cannot be replayed. This runs once,
+        // before the session token is issued, so a second submit of the same
+        // code is rejected as invalid.
         $model->clearOtp($user['id']);
 
         $userData = $model->find($user['id']);
@@ -138,6 +148,60 @@ class AuthService
         ];
     }
 
+    /**
+     * Checks a submitted code against the stored one and enforces the attempt
+     * limit. Returns null when the code is valid and in date, otherwise the
+     * failure result to send back.
+     *
+     *  - Locked accounts are refused before the code is even compared.
+     *  - A wrong code with no active code outstanding is not counted, since
+     *    there is nothing to guess against.
+     *  - Each wrong code against an active code is counted. At the limit the
+     *    code is burned and the account locked for OTP_LOCKOUT_SECONDS.
+     */
+    private function checkOtp(UserModel $model, array|false $user, string $otp, string $label): ?array
+    {
+        $invalid = ['success' => false, 'message' => "Invalid {$label}. Please try again.", 'data' => null];
+
+        if (!$user) {
+            return $invalid;
+        }
+
+        if (($until = $model->activeOtpLockUntil($user)) !== null) {
+            return ['success' => false, 'message' => self::lockMessage($until), 'data' => null];
+        }
+
+        $stored = $user['otp_code'] ?? null;
+        if (!is_string($stored) || $stored === '') {
+            return $invalid;
+        }
+
+        if (empty($user['otp_expires_at']) || strtotime($user['otp_expires_at']) < time()) {
+            return ['success' => false, 'message' => "Your {$label} has expired. Please request a new code.", 'data' => null];
+        }
+
+        if (!hash_equals($stored, $otp)) {
+            $attempts = $model->incrementOtpAttempts($user['id']);
+            if ($attempts >= self::OTP_MAX_ATTEMPTS) {
+                $until = date('Y-m-d H:i:s', time() + self::OTP_LOCKOUT_SECONDS);
+                $model->lockOtp($user['id'], $until);
+                return ['success' => false, 'message' => self::lockMessage($until), 'data' => null];
+            }
+            return $invalid;
+        }
+
+        return null;
+    }
+
+    /** Message for a locked account. $until is a Y-m-d H:i:s timestamp. */
+    private static function lockMessage(string $until): string
+    {
+        $minutes = max(1, (int)ceil((strtotime($until) - time()) / 60));
+
+        return "Too many incorrect attempts. Please wait {$minutes} minute" . ($minutes === 1 ? '' : 's')
+            . ', then sign in again to receive a new code.';
+    }
+
     public function resendOtp(string $email): array
     {
         $model = new UserModel();
@@ -151,9 +215,14 @@ class AuthService
             return ['success' => false, 'message' => 'Your account is disabled.', 'data' => null];
         }
 
+        if (($until = $model->activeOtpLockUntil($user)) !== null) {
+            return ['success' => false, 'message' => self::lockMessage($until), 'data' => null];
+        }
+
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS);
 
+        // Resend does NOT reset the attempt counter (see UserModel::saveOtp).
         $model->saveOtp($user['id'], $otp, $expiresAt);
 
         $htmlBody = EmailTemplateHelper::otpTemplate($user['full_name'] ?? 'User', $otp, self::OTP_TTL_TEXT);
@@ -469,6 +538,10 @@ class AuthService
             return ['success' => false, 'message' => 'This account is disabled. Password reset is not available.', 'data' => null];
         }
 
+        if (($until = $model->activeOtpLockUntil($user)) !== null) {
+            return ['success' => false, 'message' => self::lockMessage($until), 'data' => null];
+        }
+
         // Use OTP for reset step
         $otp       = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS); // 10 minutes
@@ -516,11 +589,8 @@ class AuthService
         $model = new UserModel();
         $user  = $model->findForOtp($email);
 
-        if (!$user || $user['otp_code'] !== $otp) {
-            return ['success' => false, 'message' => 'Invalid reset code. Check the digits, or request a new code.', 'data' => null];
-        }
-        if (strtotime($user['otp_expires_at']) < time()) {
-            return ['success' => false, 'message' => 'This reset code has expired. Please request a new one.', 'data' => null];
+        if ($failure = $this->checkOtp($model, $user, $otp, 'reset code')) {
+            return $failure;
         }
 
         // Logic valid, clear OTP and generate a temporary reset token for the final step

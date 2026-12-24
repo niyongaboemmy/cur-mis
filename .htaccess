@@ -9,6 +9,11 @@
     # CRITICAL: Pass through api-router.php itself (do NOT route to frontend)
     RewriteRule ^api-router\.php$ - [L]
 
+    # Pass the Authorization header to PHP (JWT Bearer tokens). Must run before
+    # the /api/ rewrites below, because the env var is not carried across them.
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
     # Route ALL /api/* requests to api-router.php FIRST (highest priority)
     # This handles: /umis/api/*, /cur-mis/api/*, etc.
     RewriteRule ^umis/api/(.*)$ /api-router.php [QSA,L]

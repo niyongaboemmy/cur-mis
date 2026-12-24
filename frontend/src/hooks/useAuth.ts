@@ -83,7 +83,7 @@ export function useVerifyOtp(options?: { onSuccess?: (response: any) => void }) 
           return
         }
         
-        toast.success('Identity verified!')
+        toast.success('Identity verified successfully. Redirecting...')
 
         navigate('/')
       } else {

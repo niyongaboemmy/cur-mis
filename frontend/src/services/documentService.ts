@@ -53,6 +53,7 @@ export const documentService = {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token()}`,
+            'X-Auth-Token': `Bearer ${token()}`,
           },
           body: JSON.stringify(payload),
         }

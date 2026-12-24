@@ -899,6 +899,7 @@ function EditApplicationModal({
         {
           headers: {
             Authorization: `Bearer ${useAuthStore.getState().token}`,
+            'X-Auth-Token': `Bearer ${useAuthStore.getState().token}`,
           },
         }
       );

@@ -18,6 +18,23 @@ if (php_sapi_name() === 'cli') {
     die("CLI access not allowed\n");
 }
 
+// Make sure the JWT Bearer token reaches PHP. Apache/PHP-FPM hosts often
+// strip the Authorization header before it gets to $_SERVER, and this route
+// is reached through the root .htaccess, which does not forward it on its own.
+// Without it every protected request answers 401 right after OTP login.
+if (empty($_SERVER['HTTP_AUTHORIZATION'])) {
+    if (!empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+        $_SERVER['HTTP_AUTHORIZATION'] = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+    } elseif (function_exists('apache_request_headers')) {
+        foreach (apache_request_headers() as $name => $value) {
+            if (strcasecmp((string)$name, 'Authorization') === 0) {
+                $_SERVER['HTTP_AUTHORIZATION'] = $value;
+                break;
+            }
+        }
+    }
+}
+
 // Get the request path
 $request_uri = $_SERVER['REQUEST_URI'] ?? '/';
 $request_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

@@ -100,12 +100,33 @@ class Request
         return $headers;
     }
 
+    /**
+     * Bearer token for the request, or null when none was sent.
+     *
+     * Apache running under CGI/FastCGI (and some cPanel setups) never passes
+     * the Authorization header to PHP, so a valid login token arrives as
+     * nothing and every protected call answers 401 right after OTP login.
+     * The frontend therefore also sends the same value in X-Auth-Token,
+     * which Apache does not strip. Either source is accepted.
+     */
     public function bearerToken(): ?string
     {
-        $auth = $this->header('Authorization') ?? $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
-        if (str_starts_with($auth, 'Bearer ')) {
-            return substr($auth, 7);
+        $sources = [
+            $_SERVER['HTTP_AUTHORIZATION'] ?? null,
+            $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null,
+            $_SERVER['HTTP_X_AUTH_TOKEN'] ?? null,
+        ];
+
+        foreach ($sources as $value) {
+            $value = trim((string) $value);
+            if (str_starts_with($value, 'Bearer ')) {
+                $token = trim(substr($value, 7));
+                if ($token !== '') {
+                    return $token;
+                }
+            }
         }
+
         return null;
     }
 

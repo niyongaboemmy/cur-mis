@@ -2,6 +2,12 @@ Options -Indexes -MultiViews
 RewriteEngine On
 RewriteBase /umis/
 
+# Pass the Authorization header to PHP (JWT Bearer tokens). It must run BEFORE
+# the /api/ rewrite below: that rewrite is [L], so anything placed after it is
+# never evaluated for API requests and the token is silently dropped.
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # Don't rewrite actual files or directories
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
@@ -47,12 +53,6 @@ RewriteRule ^ index.html [QSA,L]
     <FilesMatch "\.(js|css|woff2?|png|webp|svg)$">
         Header set Cache-Control "public, max-age=31536000, immutable"
     </FilesMatch>
-</IfModule>
-
-# Security: Pass Authorization header
-<IfModule mod_rewrite.c>
-    RewriteCond %{HTTP:Authorization} .
-    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 </IfModule>
 
 <FilesMatch "\.(env|json|lock|log|md|gitignore)$">

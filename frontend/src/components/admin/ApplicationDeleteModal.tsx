@@ -26,6 +26,7 @@ export default function ApplicationDeleteModal({
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token') || ''}`,
+          'X-Auth-Token': `Bearer ${localStorage.getItem('token') || ''}`,
           'Content-Type': 'application/json',
         },
       });

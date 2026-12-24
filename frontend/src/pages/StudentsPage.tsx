@@ -789,6 +789,7 @@ function AllTab({ stats }: { stats: StudentStats | null }) {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${useAuthStore.getState().token}`,
+          'X-Auth-Token': `Bearer ${useAuthStore.getState().token}`,
         },
       });
       if (!response.ok) {
